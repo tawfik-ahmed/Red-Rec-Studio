@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --bg-canvas: #edf2f8;
+    --bg-surface: rgba(255, 255, 255, 0.62);
+    --bg-surface-solid: #ffffff;
+    --bg-hero: #173a62;
+    --text-primary: #132337;
+    --text-secondary: #61758b;
+    --border-subtle: rgba(74, 105, 139, 0.16);
+    --border-swirl: rgba(100, 133, 170, 0.24);
+    --accent-red: #ef0606;
+    --accent-rgb: 239, 6, 6;
+    --dock-bg: rgba(17, 38, 63, 0.88);
+    --dock-text: #f5f8fc;
+  }
+
+  html[data-accent="blue"] {
+    --accent-red: #2685f6;
+    --accent-rgb: 38, 133, 246;
+  }
+
+  html[data-accent="teal"] {
+    --accent-red: #0caa9b;
+    --accent-rgb: 12, 170, 155;
+  }
+
+  html[data-accent="violet"] {
+    --accent-red: #8b5cf6;
+    --accent-rgb: 139, 92, 246;
+  }
+
+  html[data-accent="amber"] {
+    --accent-red: #e79519;
+    --accent-rgb: 231, 149, 25;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --bg-canvas: #071321;
+    --bg-surface: rgba(18, 38, 59, 0.68);
+    --bg-surface-solid: #10243a;
+    --bg-hero: #0c2340;
+    --text-primary: #edf5ff;
+    --text-secondary: #a9bed3;
+    --border-subtle: rgba(190, 218, 245, 0.13);
+    --border-swirl: rgba(190, 218, 245, 0.2);
+    --dock-bg: rgba(9, 25, 43, 0.9);
+    --dock-text: #f5f8fc;
+  }
+
+  body {
+    background:
+      radial-gradient(ellipse at 82% 0%, rgba(var(--accent-rgb), 0.09), transparent 34rem),
+      radial-gradient(ellipse at 10% 12%, rgba(52, 127, 205, 0.12), transparent 40rem),
+      var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+}
+
+.bento-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 16px 42px -24px rgba(18, 45, 75, 0.42);
+}
+
+.hero-fintech-card {
+  background:
+    radial-gradient(ellipse at 85% 4%, rgba(var(--accent-rgb), 0.35), transparent 55%),
+    linear-gradient(145deg, #1d4c77 0%, #102c4a 54%, #0c2038 100%);
+  border: 1px solid rgba(222, 239, 255, 0.24);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 28px 70px -32px rgba(2, 15, 30, 0.78),
+    0 0 74px -38px rgba(var(--accent-rgb), 0.46);
+  color: #f5f8fc;
+}
+
+.ambient-red-glow {
+  background:
+    radial-gradient(ellipse 42% 34% at 86% 0%, rgba(var(--accent-rgb), 0.2), transparent 76%),
+    radial-gradient(ellipse 50% 34% at 16% 0%, rgba(67, 144, 213, 0.13), transparent 78%);
+}
+
+.floating-dock,
+.sidebar-glass,
+.toolbar-glass {
+  background: var(--dock-bg);
+  border: 1px solid rgba(211, 228, 246, 0.18);
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  box-shadow: 0 22px 60px -28px rgba(0, 13, 30, 0.72);
+}
+
+.sidebar-glass {
+  background: linear-gradient(165deg, rgba(20, 54, 86, 0.88), rgba(8, 25, 44, 0.9));
+  border-radius: 28px;
+  color: var(--dock-text);
+}
+
+.toolbar-glass {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  box-shadow: 0 14px 40px -28px rgba(0, 18, 39, 0.5);
+}
+
+.app-nav-item {
+  color: rgba(234, 243, 252, 0.72);
+  transition: color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.app-nav-item:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.09);
+  transform: translateY(-1px);
+}
+
+.app-nav-item[aria-current="page"] {
+  color: #fff;
+  background: linear-gradient(120deg, rgba(var(--accent-rgb), 0.98), rgba(var(--accent-rgb), 0.68));
+  box-shadow: 0 10px 24px -12px rgba(var(--accent-rgb), 0.85);
+}
+
+.palette-swatch {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4), 0 5px 15px rgba(0, 0, 0, 0.22);
+}
+
+.status-declined,
+.priority-high,
+.payment-unpaid {
+  color: #ef0606 !important;
+}
+
+.status-declined {
+  background-color: rgba(239, 6, 6, 0.1) !important;
+}
+
+.priority-high {
+  background-color: #ef0606 !important;
+}
+
+.payment-unpaid {
+  background-color: rgba(239, 6, 6, 0.1) !important;
+  border-color: rgba(239, 6, 6, 0.3) !important;
+}
+
+[role="alert"][class~="text-[#EF0606]"] {
+  color: #dc2626 !important;
+}
+
+/* Existing utility color classes use the default brand red; map them to the live user accent. */
+[class~="text-[#EF0606]"] { color: var(--accent-red) !important; }
+[class~="bg-[#EF0606]"] { background-color: var(--accent-red) !important; }
+[class~="border-[#EF0606]"] { border-color: var(--accent-red) !important; }
+[class~="ring-[#EF0606]"] { --tw-ring-color: var(--accent-red) !important; }
+[class~="bg-[#EF0606]/10"] { background-color: color-mix(in srgb, var(--accent-red) 10%, transparent) !important; }
+[class~="bg-[#EF0606]/12"] { background-color: color-mix(in srgb, var(--accent-red) 12%, transparent) !important; }
+[class~="bg-[#EF0606]/15"] { background-color: color-mix(in srgb, var(--accent-red) 15%, transparent) !important; }
+[class~="bg-[#EF0606]/20"] { background-color: color-mix(in srgb, var(--accent-red) 20%, transparent) !important; }
+[class~="bg-[#EF0606]/25"] { background-color: color-mix(in srgb, var(--accent-red) 25%, transparent) !important; }
+[class~="border-[#EF0606]/30"] { border-color: color-mix(in srgb, var(--accent-red) 30%, transparent) !important; }
+[class~="border-[#EF0606]/40"] { border-color: color-mix(in srgb, var(--accent-red) 40%, transparent) !important; }
+[class~="hover:border-[#EF0606]"]:hover { border-color: var(--accent-red) !important; }
+[class~="focus:border-[#EF0606]"]:focus { border-color: var(--accent-red) !important; }
+[class~="hover:bg-[#EF0606]"]:hover { background-color: var(--accent-red) !important; }
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(115, 145, 177, 0.3); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(var(--accent-rgb), 0.65); }
+
+.num-tabular { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bento-card { transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease; }
+  .bento-card:hover { border-color: var(--border-swirl); }
+}

@@ -1,0 +1,298 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock3,
+  FileDown,
+  LogOut,
+  Pencil,
+  Phone,
+  Save,
+  Upload,
+  UserRound,
+  Wallet,
+  X
+} from 'lucide-react';
+import { formatMoney, formatMonthLabel } from '../i18n';
+import { LoadingSpinner } from './LoadingSpinner';
+import { useApiAction } from '../hooks/useApiAction';
+
+function SalaryCard({ label, value, t, emphasis = false }) {
+  return (
+    <div className={`rounded-2xl border border-[#D3CCC7]/15 p-4 ${emphasis ? 'bg-[#EF0606]/10' : 'bg-black/[0.03] dark:bg-white/[0.03]'}`}>
+      <div className="text-xs opacity-65">{label}</div>
+      <div className={`num-tabular mt-2 text-xl font-black ${emphasis ? 'text-[#EF0606]' : ''}`}>
+        {formatMoney(Number(value || 0))} <span className="text-xs opacity-60">{t.egp}</span>
+      </div>
+    </div>
+  );
+}
+
+function TaskList({ tasks, t, lang, emptyLabel }) {
+  if (tasks.length === 0) {
+    return <p className="rounded-xl border border-dashed border-[#D3CCC7]/20 px-4 py-6 text-center text-sm opacity-60">{emptyLabel}</p>;
+  }
+
+  return (
+    <ul className="space-y-2">
+      {tasks.map((task) => (
+        <li key={task.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#D3CCC7]/15 px-4 py-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold">{task.title}</p>
+            <p className="mt-1 text-xs opacity-60">
+              {t[task.category] || task.category || '—'}
+              {task.client_name_ar && ` · ${lang === 'ar' ? task.client_name_ar : task.client_name_en || task.client_name_ar}`}
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-black/5 px-3 py-1 text-xs font-bold dark:bg-white/5">
+            {t[task.status] || task.status}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ProfileView({
+  user,
+  employee,
+  tasks = [],
+  month,
+  t,
+  lang,
+  onUploadPhoto,
+  onRemovePhoto,
+  onExportPdf,
+  pendingPdfAction,
+  onUpdatePhone,
+  onLogout
+}) {
+  const { pendingKey, error, run } = useApiAction();
+  const [phoneDraft, setPhoneDraft] = useState(employee?.phone || '');
+  const [editingPhone, setEditingPhone] = useState(false);
+  const name = employee
+    ? lang === 'ar'
+      ? employee.name_ar
+      : employee.name_en || employee.name_ar
+    : user.displayName;
+  const employeeTasks = employee
+    ? tasks.filter((task) => Number(task.employee_id) === Number(employee.id))
+    : [];
+  const completedTasks = employeeTasks.filter((task) => task.status === 'delivered');
+  const incompleteTasks = employeeTasks.filter((task) => task.status !== 'delivered');
+  const photoActionPending = pendingKey === 'profile-photo-upload' || pendingKey === 'profile-photo-remove';
+
+  useEffect(() => {
+    setPhoneDraft(employee?.phone || '');
+  }, [employee?.phone]);
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5 pb-28">
+      <section className="bento-card flex flex-wrap items-center justify-between gap-4 p-5 sm:p-7">
+        <div className="flex items-center gap-4">
+          <div
+            className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl text-2xl font-black text-white"
+            style={{ backgroundColor: employee?.avatar_color || '#EF0606' }}
+          >
+            {employee?.photo_url ? (
+              <img src={employee.photo_url} alt={name} className="h-full w-full object-cover" />
+            ) : (
+              name?.slice(0, 2)
+            )}
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#EF0606]">{t.profileTitle}</p>
+            <h1 className="mt-1 text-2xl font-black">{name}</h1>
+            <p className="mt-1 text-sm opacity-60" dir="ltr">{user.username}</p>
+            {employee?.role && <p className="mt-1 text-sm font-semibold">{employee.role}</p>}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {employee && (
+            <button
+              type="button"
+              disabled={photoActionPending}
+              onClick={() => run('profile-photo-upload', onUploadPhoto)}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#D3CCC7]/25 px-4 py-2.5 text-sm font-bold hover:border-[#EF0606] disabled:opacity-60"
+            >
+              {pendingKey === 'profile-photo-upload' ? <LoadingSpinner /> : <Upload className="h-4 w-4" />}
+              {employee.photo_url ? t.changePhoto : t.uploadPhoto}
+            </button>
+          )}
+          {employee?.photo_url && (
+            <button
+              type="button"
+              disabled={photoActionPending}
+              onClick={() => run('profile-photo-remove', onRemovePhoto)}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#D3CCC7]/25 px-4 py-2.5 text-sm font-bold text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-60"
+            >
+              {pendingKey === 'profile-photo-remove' ? <LoadingSpinner /> : <X className="h-4 w-4" />}
+              {t.removePhoto}
+            </button>
+          )}
+          {employee && (
+            <button
+              type="button"
+              disabled={pendingPdfAction !== null}
+              onClick={() => onExportPdf(employee, employeeTasks)}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-4 py-2.5 text-sm font-extrabold text-white disabled:opacity-60"
+            >
+              {pendingPdfAction === `employee-pdf-${employee.id}` ? <LoadingSpinner /> : <FileDown className="h-4 w-4" />}
+              {t.salarySlipPdf}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={pendingKey === 'logout'}
+            onClick={() => run('logout', onLogout)}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#D3CCC7]/25 px-4 py-2.5 text-sm font-bold hover:border-[#EF0606] disabled:opacity-60"
+          >
+            {pendingKey === 'logout' ? <LoadingSpinner /> : <LogOut className="h-4 w-4" />}
+            {t.logout}
+          </button>
+        </div>
+      </section>
+
+      {error && (
+        <p role="alert" className="text-sm font-semibold text-[#EF0606]">{error}</p>
+      )}
+
+      {!employee ? (
+        <section className="bento-card p-6 text-sm font-semibold text-amber-500">
+          {t.profileNotLinked}
+        </section>
+      ) : (
+        <>
+          <div dir="ltr" className="grid items-start gap-5 lg:grid-cols-2">
+            <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="space-y-5">
+              <section className="grid gap-3 sm:grid-cols-2">
+              <div className="bento-card p-4">
+                <div className="flex items-center gap-2 text-xs opacity-60"><UserRound className="h-4 w-4" />{t.displayName}</div>
+                <p className="mt-2 font-bold">{name}</p>
+              </div>
+              <div className="bento-card p-4">
+                <div className="flex items-center gap-2 text-xs opacity-60"><Wallet className="h-4 w-4" />{t.role}</div>
+                <p className="mt-2 font-bold">{employee.role || '—'}</p>
+              </div>
+              <div className="bento-card p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs opacity-60"><Phone className="h-4 w-4" />{t.phone}</div>
+                  {!editingPhone && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingPhone(true)}
+                      aria-label={t.editPhone}
+                      title={t.editPhone}
+                      className="rounded-lg p-1.5 hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                {editingPhone ? (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="tel"
+                      value={phoneDraft}
+                      maxLength={32}
+                      onChange={(event) => setPhoneDraft(event.target.value)}
+                      dir="ltr"
+                      className="min-w-0 flex-1 rounded-lg border border-[#D3CCC7]/25 bg-black/5 px-2.5 py-1.5 text-sm outline-none focus:border-[#EF0606] dark:bg-white/5"
+                    />
+                    <button
+                      type="button"
+                      disabled={pendingKey === 'phone-update'}
+                      onClick={() => run('phone-update', async () => {
+                        await onUpdatePhone(phoneDraft);
+                        setEditingPhone(false);
+                      })}
+                      aria-label={t.save}
+                      title={t.save}
+                      className="rounded-lg p-1.5 text-emerald-500 hover:bg-black/5 disabled:opacity-60 dark:hover:bg-white/10"
+                    >
+                      {pendingKey === 'phone-update' ? <LoadingSpinner /> : <Save className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pendingKey === 'phone-update'}
+                      onClick={() => {
+                        setPhoneDraft(employee.phone || '');
+                        setEditingPhone(false);
+                      }}
+                      aria-label={t.cancel}
+                      title={t.cancel}
+                      className="rounded-lg p-1.5 hover:bg-black/5 disabled:opacity-60 dark:hover:bg-white/10"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-2 font-bold" dir="ltr">{employee.phone || '—'}</p>
+                )}
+              </div>
+              <div className="bento-card p-4">
+                <div className="text-xs opacity-60">{t.accountRole}</div>
+                <p className="mt-2 font-bold">
+                  {user.role === 'owner' ? t.ownerRole : user.role === 'admin' ? t.adminRole : t.memberRole}
+                </p>
+              </div>
+              </section>
+
+              {employee.responsibilities && (
+              <section className="bento-card p-5">
+                <h2 className="text-sm font-black">{t.responsibilities}</h2>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed opacity-80">{employee.responsibilities}</p>
+              </section>
+              )}
+
+              <section className="bento-card p-5 sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-black">{t.mySalary}</h2>
+                  <p className="mt-1 text-xs opacity-60">{formatMonthLabel(month, lang)}</p>
+                </div>
+                <Wallet className="h-5 w-5 text-[#EF0606]" />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SalaryCard label={t.baseSalary} value={employee.base_salary} t={t} />
+                <SalaryCard label={t.bonus} value={employee.bonus} t={t} />
+                <SalaryCard label={t.deduction} value={employee.deduction} t={t} />
+                <SalaryCard label={t.netSalary} value={employee.net_salary} t={t} emphasis />
+                <SalaryCard label={t.paidSalary} value={employee.paid_amount} t={t} />
+                <SalaryCard label={t.remainingSalary} value={employee.remaining_salary} t={t} />
+              </div>
+              </section>
+            </div>
+
+            <section dir={lang === 'ar' ? 'rtl' : 'ltr'} className="bento-card space-y-5 p-5 sm:p-6">
+              <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-[#EF0606]" />
+              <h2 className="text-lg font-black">{t.myTasks}</h2>
+              <span className="text-xs opacity-60">({employeeTasks.length})</span>
+              </div>
+              <div className="space-y-5">
+              <div className="space-y-3">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-emerald-500">
+                  <CheckCircle2 className="h-4 w-4" />{t.completedTasks}
+                  <span className="opacity-70">({completedTasks.length})</span>
+                </h3>
+                <div className="h-[24rem] max-h-[55vh] overflow-y-auto overscroll-contain pe-1">
+                  <TaskList tasks={completedTasks} t={t} lang={lang} emptyLabel={t.noProfileTasks} />
+                </div>
+              </div>
+              <div className="space-y-3">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-amber-500">
+                  <Clock3 className="h-4 w-4" />{t.incompleteTasks}
+                  <span className="opacity-70">({incompleteTasks.length})</span>
+                </h3>
+                <div className="h-[24rem] max-h-[55vh] overflow-y-auto overscroll-contain pe-1">
+                  <TaskList tasks={incompleteTasks} t={t} lang={lang} emptyLabel={t.noProfileTasks} />
+                </div>
+              </div>
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

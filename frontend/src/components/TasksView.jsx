@@ -1,0 +1,486 @@
+import React, { useState } from 'react';
+import {
+  Plus,
+  LayoutGrid,
+  List,
+  Edit3,
+  Trash2,
+  Target,
+  Video,
+  Camera,
+  Lightbulb,
+  Palette,
+  Smartphone,
+  FileText,
+  Layers
+} from 'lucide-react';
+import { LoadingSpinner } from './LoadingSpinner';
+import { ConfirmDialog } from './Modals';
+import { useApiAction } from '../hooks/useApiAction';
+
+const STATUSES = ['todo', 'in_progress', 'review', 'delivered'];
+
+const CATEGORY_ICON = {
+  videos: Video,
+  shooting: Camera,
+  content: Lightbulb,
+  designs: Palette,
+  stories: Smartphone,
+  posts: FileText,
+  other: Layers
+};
+
+export function TasksView({
+  snapshot,
+  t,
+  lang,
+  searchQuery,
+  onOpenTaskModal,
+  onOpenLongTaskModal,
+  onQuickStatusChange,
+  onDeleteTask,
+  onDeleteLongTask,
+  isAdmin
+}) {
+  const [viewMode, setViewMode] = useState('kanban');
+  const [taskType, setTaskType] = useState('daily');
+  const [deleteRequest, setDeleteRequest] = useState(null);
+  const [clientFilter, setClientFilter] = useState('all');
+  const [empFilter, setEmpFilter] = useState('all');
+  const [catFilter, setCatFilter] = useState('all');
+  const { pendingKey, error, run } = useApiAction();
+
+  const { tasks = [], longTasks = [], clients = [], employees = [] } = snapshot;
+
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = tasks.filter((tk) => {
+    if (clientFilter !== 'all' && String(tk.client_id) !== clientFilter) return false;
+    if (empFilter !== 'all' && String(tk.employee_id) !== empFilter) return false;
+    if (catFilter !== 'all' && tk.category !== catFilter) return false;
+    if (
+      q &&
+      !(tk.title || '').toLowerCase().includes(q) &&
+      !(tk.client_name_ar || '').toLowerCase().includes(q) &&
+      !(tk.employee_name_ar || '').toLowerCase().includes(q)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const filteredLongTasks = longTasks.filter((task) => {
+    if (
+      q &&
+      !(task.title || '').toLowerCase().includes(q) &&
+      !(task.client_name_ar || '').toLowerCase().includes(q) &&
+      !(task.client_name_en || '').toLowerCase().includes(q) &&
+      !(task.employee_name_ar || '').toLowerCase().includes(q) &&
+      !(task.employee_name_en || '').toLowerCase().includes(q)
+    ) return false;
+    return true;
+  });
+
+  const selectCls =
+    'rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-3 py-2 text-xs font-semibold outline-none focus:border-[#EF0606] dark:bg-white/5';
+  const statusKey = (taskId) => `status-${taskId}`;
+  const deleteKey = (taskId) => `delete-${taskId}`;
+  const updateStatus = (task, status) =>
+    run(statusKey(task.id), () => onQuickStatusChange(task, status));
+  const confirmDelete = () => {
+    if (!deleteRequest) return;
+    const request = deleteRequest;
+    const pendingDeleteKey = request.type === 'long'
+      ? `long-task-delete-${request.id}`
+      : deleteKey(request.id);
+    run(pendingDeleteKey, async () => {
+      if (request.type === 'long') {
+        await onDeleteLongTask(request.id);
+      } else {
+        await onDeleteTask(request.id);
+      }
+      setDeleteRequest(null);
+    });
+  };
+
+  return (
+    <div className="space-y-5 pb-28">
+      <div className="bento-card flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <h1 className="text-lg font-black">
+            {taskType === 'daily' ? t.shortTasksTab : t.longTasksTab}
+          </h1>
+          {taskType === 'long' && <p className="mt-1 text-xs opacity-60">{t.longTaskSubtitle}</p>}
+        </div>
+        <div className="inline-flex rounded-full border border-[#D3CCC7]/20 p-0.5">
+          <button
+            type="button"
+            onClick={() => setTaskType('daily')}
+            className={`rounded-full px-3 py-1.5 text-xs font-bold ${taskType === 'daily' ? 'bg-[#EF0606] text-white' : 'opacity-70'}`}
+          >
+            {t.shortTasksTab}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTaskType('long')}
+            className={`rounded-full px-3 py-1.5 text-xs font-bold ${taskType === 'long' ? 'bg-[#EF0606] text-white' : 'opacity-70'}`}
+          >
+            {t.longTasksTab}
+          </button>
+        </div>
+        {isAdmin && taskType === 'long' && (
+          <button
+            type="button"
+            onClick={() => onOpenLongTaskModal(null)}
+            className="inline-flex items-center gap-2 rounded-full bg-[#EF0606] px-4 py-2 text-xs font-extrabold text-white"
+          >
+            <Plus className="h-4 w-4" />
+            {t.addLongTask}
+          </button>
+        )}
+      </div>
+
+      {taskType === 'long' ? (
+        <section className="bento-card h-[70vh] min-h-[24rem] max-h-[42rem] space-y-3 overflow-y-auto overscroll-contain p-4">
+          {filteredLongTasks.length === 0 ? (
+            <p className="py-8 text-center text-sm opacity-60">{t.noLongTasks}</p>
+          ) : filteredLongTasks.map((task) => {
+            const clientName = lang === 'ar'
+              ? task.client_name_ar
+              : task.client_name_en || task.client_name_ar;
+            const employeeName = lang === 'ar'
+              ? task.employee_name_ar
+              : task.employee_name_en || task.employee_name_ar;
+            const target = Number(task.target_count || 0);
+            const completed = Number(task.completed_count || 0);
+            const percentage = target > 0 ? Math.min(100, Math.round((completed / target) * 100)) : 0;
+            const status = completed >= target
+              ? t.goalCompletedStatus
+              : completed > 0
+                ? t.goalInProgress
+                : t.goalNotStarted;
+
+            return (
+              <article key={task.id} className="rounded-2xl border border-[#D3CCC7]/15 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-black">{task.title}</h2>
+                    <p className="mt-1 text-xs opacity-65">
+                      {clientName || '—'} · {employeeName || '—'}
+                    </p>
+                    <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#EF0606]/10 px-2.5 py-1 text-[11px] font-bold text-[#EF0606]">
+                      <Target className="h-3 w-3" />
+                      {t[task.category] || task.category}
+                    </span>
+                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onOpenLongTaskModal(task)}
+                        aria-label={t.editLongTask}
+                        className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pendingKey !== null}
+                        onClick={() => setDeleteRequest({ id: task.id, type: 'long' })}
+                        aria-label={t.delete}
+                        className="rounded-lg p-2 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50"
+                      >
+                        {pendingKey === `long-task-delete-${task.id}` ? <LoadingSpinner /> : <Trash2 className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="mt-4 flex items-center justify-between gap-3 text-xs">
+                  <span className="font-bold">{t.goalProgress}: {completed} / {target}</span>
+                  <span className={`font-bold ${completed >= target ? 'text-emerald-500' : 'opacity-70'}`}>{status}</span>
+                </div>
+                <div
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={target}
+                  aria-valuenow={completed}
+                  aria-label={`${t.goalProgress}: ${completed} / ${target}`}
+                >
+                  <div
+                    className="h-full rounded-full bg-[#EF0606] transition-all"
+                    style={{ width: `${percentage}%` }}
+                  />
+                </div>
+                {task.notes && <p className="mt-3 whitespace-pre-wrap text-xs opacity-70">{task.notes}</p>}
+                {!isAdmin && <p className="mt-3 text-[11px] opacity-50">{t.monthlyGoalReadOnly}</p>}
+              </article>
+            );
+          })}
+          {error && <p role="alert" className="text-xs text-[#EF0606]">{error}</p>}
+        </section>
+      ) : (
+      <>
+      {/* Top Filters & Actions */}
+      <div className="bento-card flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select value={clientFilter} onChange={(e) => setClientFilter(e.target.value)} className={selectCls}>
+            <option value="all" className="bg-black text-white">{t.allClients}</option>
+            {clients.map((c) => (
+              <option key={c.id} value={String(c.id)} className="bg-black text-white">
+                {lang === 'ar' ? c.name_ar : c.name_en || c.name_ar}
+              </option>
+            ))}
+          </select>
+
+          <select value={empFilter} onChange={(e) => setEmpFilter(e.target.value)} className={selectCls}>
+            <option value="all" className="bg-black text-white">{t.allEmployees}</option>
+            {employees.map((emp) => (
+              <option key={emp.id} value={String(emp.id)} className="bg-black text-white">
+                {lang === 'ar' ? emp.name_ar : emp.name_en || emp.name_ar}
+              </option>
+            ))}
+          </select>
+
+          <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className={selectCls}>
+            <option value="all" className="bg-black text-white">{t.allCategories}</option>
+            {Object.keys(CATEGORY_ICON).map((cat) => (
+              <option key={cat} value={cat} className="bg-black text-white">
+                {t[cat]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <div className="inline-flex rounded-full border border-[#D3CCC7]/20 p-0.5">
+            <button
+              onClick={() => setViewMode('kanban')}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                viewMode === 'kanban' ? 'bg-[#EF0606] text-white' : 'opacity-70'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>{t.kanbanView}</span>
+            </button>
+            <button
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                viewMode === 'list' ? 'bg-[#EF0606] text-white' : 'opacity-70'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span>{t.listView}</span>
+            </button>
+          </div>
+
+          {isAdmin && <button
+            onClick={() => onOpenTaskModal(null)}
+            className="inline-flex items-center gap-2 rounded-full bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white shadow-[0_10px_25px_-6px_rgba(239,6,6,0.6)] transition hover:scale-[1.02] cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{t.addTask}</span>
+          </button>}
+        </div>
+      </div>
+
+      <p className="px-1 text-[11px] opacity-65">{t.taskSyncHint}</p>
+      {error && <p className="px-1 text-xs text-[#EF0606]">{error}</p>}
+
+      {/* Kanban Board */}
+      {viewMode === 'kanban' ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {STATUSES.map((st) => {
+            const colTasks = filtered.filter((tk) => tk.status === st);
+            return (
+              <div key={st} className="bento-card flex h-[70vh] min-h-[24rem] max-h-[42rem] flex-col p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full ${
+                        st === 'delivered'
+                          ? 'bg-emerald-500'
+                          : st === 'review'
+                          ? 'bg-amber-400'
+                          : st === 'in_progress'
+                          ? 'bg-[#EF0606]'
+                          : 'bg-[#D3CCC7]'
+                      }`}
+                    />
+                    <span className="text-sm font-extrabold">{t[st]}</span>
+                  </div>
+                  <span className="num-tabular rounded-full bg-black/10 px-2.5 py-0.5 text-[11px] font-bold dark:bg-white/10">
+                    {colTasks.length}
+                  </span>
+                </div>
+
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pe-1">
+                  {colTasks.map((tk) => {
+                    const Icon = CATEGORY_ICON[tk.category] || Layers;
+                    const clientName = lang === 'ar' ? tk.client_name_ar : tk.client_name_en || tk.client_name_ar;
+                    const empName = lang === 'ar' ? tk.employee_name_ar : tk.employee_name_en || tk.employee_name_ar;
+
+                    return (
+                      <div
+                        key={tk.id}
+                        className="rounded-2xl border border-[#D3CCC7]/20 bg-black/[0.03] p-3.5 transition hover:border-[#EF0606]/45 dark:bg-white/[0.03]"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EF0606]/12 px-2.5 py-0.5 text-[10px] font-bold text-[#EF0606]">
+                            <Icon className="h-3 w-3" />
+                            {t[tk.category] || tk.category}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              tk.priority === 'high'
+                                ? 'priority-high text-white'
+                                : tk.priority === 'medium'
+                                ? 'bg-amber-500/20 text-amber-500'
+                                : 'bg-black/10 dark:bg-white/10 opacity-75'
+                            }`}
+                          >
+                            {t[tk.priority] || tk.priority}
+                          </span>
+                        </div>
+
+                        <h4 className="mt-2.5 text-sm font-bold leading-snug">{tk.title}</h4>
+                        {clientName && (
+                          <div className="mt-1 text-xs opacity-70">{clientName}</div>
+                        )}
+
+                        <div className="mt-3 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: tk.employee_color || '#EF0606' }}
+                            />
+                            {empName || '—'}
+                          </span>
+                          {tk.due_date && <span className="num-tabular opacity-60">{tk.due_date}</span>}
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#D3CCC7]/15 pt-2.5">
+                          <div className="flex items-center gap-1.5">
+                            {isAdmin ? <select
+                              value={tk.status}
+                              disabled={pendingKey !== null}
+                              onChange={(e) => updateStatus(tk, e.target.value)}
+                              className="rounded-lg border border-[#D3CCC7]/20 bg-transparent px-2 py-1 text-[11px] font-bold outline-none focus:border-[#EF0606] disabled:opacity-60"
+                            >
+                              {STATUSES.map((opt) => (
+                                <option key={opt} value={opt} className="bg-black text-white">
+                                  {t[opt]}
+                                </option>
+                              ))}
+                            </select> : <span className="text-[11px] font-bold">{t[tk.status]}</span>}
+                            {pendingKey === statusKey(tk.id) && <LoadingSpinner />}
+                          </div>
+
+                          {isAdmin && <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => onOpenTaskModal(tk)}
+                              className="rounded-lg p-1 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={pendingKey !== null}
+                              onClick={() => setDeleteRequest({ id: tk.id, type: 'daily' })}
+                              className="rounded-lg p-1 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50 cursor-pointer"
+                            >
+                              {pendingKey === deleteKey(tk.id) ? (
+                                <LoadingSpinner />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="bento-card max-h-[70vh] overflow-auto p-4">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 z-10 bg-[#EFEEE8] dark:bg-[#171717]">
+              <tr className="border-b border-[#D3CCC7]/20 text-xs opacity-70">
+                <th className="p-3 text-start">{t.taskTitle}</th>
+                <th className="p-3 text-start">{t.client}</th>
+                <th className="p-3 text-start">{t.employee}</th>
+                <th className="p-3 text-start">{t.category}</th>
+                <th className="p-3 text-start">{t.dueDate}</th>
+                <th className="p-3 text-start">{t.status}</th>
+                <th className="p-3 text-end"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((tk) => (
+                <tr key={tk.id} className="border-b border-[#D3CCC7]/10 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]">
+                  <td className="p-3 font-bold">{tk.title}</td>
+                  <td className="p-3 text-xs">{lang === 'ar' ? tk.client_name_ar : tk.client_name_en || tk.client_name_ar || '—'}</td>
+                  <td className="p-3 text-xs">{lang === 'ar' ? tk.employee_name_ar : tk.employee_name_en || tk.employee_name_ar || '—'}</td>
+                  <td className="p-3 text-xs font-semibold text-[#EF0606]">{t[tk.category]}</td>
+                  <td className="p-3 num-tabular text-xs opacity-70">{tk.due_date || '—'}</td>
+                  <td className="p-3">
+                    <div className="flex items-center gap-1.5">
+                      {isAdmin ? <select
+                        value={tk.status}
+                        disabled={pendingKey !== null}
+                        onChange={(e) => updateStatus(tk, e.target.value)}
+                        className="rounded-lg border border-[#D3CCC7]/20 bg-transparent px-2 py-1 text-xs font-bold disabled:opacity-60"
+                      >
+                        {STATUSES.map((opt) => (
+                          <option key={opt} value={opt} className="bg-black text-white">{t[opt]}</option>
+                        ))}
+                      </select> : <span className="text-xs font-bold">{t[tk.status]}</span>}
+                      {pendingKey === statusKey(tk.id) && <LoadingSpinner />}
+                    </div>
+                  </td>
+                  <td className="p-3 text-end">
+                    {isAdmin && <div className="inline-flex gap-1">
+                      <button onClick={() => onOpenTaskModal(tk)} className="rounded-lg p-1.5 hover:bg-white/10 cursor-pointer">
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pendingKey !== null}
+                        onClick={() => setDeleteRequest({ id: tk.id, type: 'daily' })}
+                        className="rounded-lg p-1.5 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50 cursor-pointer"
+                      >
+                        {pendingKey === deleteKey(tk.id) ? (
+                          <LoadingSpinner />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      </>
+      )}
+      {deleteRequest && (
+        <ConfirmDialog
+          title={t.confirmDeleteTitle}
+          message={deleteRequest.type === 'long' ? t.confirmDeleteLongTask : t.confirmDeleteTask}
+          t={t}
+          lang={lang}
+          error={error}
+          pending={pendingKey === (deleteRequest.type === 'long'
+            ? `long-task-delete-${deleteRequest.id}`
+            : deleteKey(deleteRequest.id))}
+          onCancel={() => setDeleteRequest(null)}
+          onConfirm={confirmDelete}
+        />
+      )}
+    </div>
+  );
+}

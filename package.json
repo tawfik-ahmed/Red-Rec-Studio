@@ -1,0 +1,10 @@
+{
+  "name": "redrec-system",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "backend": "npm --prefix backend run start:dev",
+    "frontend": "npm --prefix frontend run dev",
+    "both": "npm --prefix frontend run both"
+  }
+}

@@ -1,0 +1,924 @@
+import React, { useState } from 'react';
+import { X, Trash2 } from 'lucide-react';
+import { formatMoney, formatMonthLabel } from '../i18n';
+import { LoadingSpinner } from './LoadingSpinner';
+import { useApiAction } from '../hooks/useApiAction';
+
+function ActionError({ message }) {
+  return message ? <p className="text-xs text-[#EF0606]">{message}</p> : null;
+}
+
+function ModalFrame({ title, onClose, children }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
+      <div className="bento-card relative max-h-[90vh] w-full max-w-xl overflow-y-auto p-6 shadow-2xl">
+        <div className="mb-5 flex items-center justify-between border-b border-[#D3CCC7]/15 pb-3">
+          <h3 className="text-lg font-extrabold">{title}</h3>
+          <button
+            onClick={onClose}
+            className="rounded-full border border-[#D3CCC7]/20 p-1.5 hover:bg-[#EF0606] hover:text-white cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  title,
+  message,
+  t,
+  lang,
+  error,
+  pending,
+  onCancel,
+  onConfirm
+}) {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-dialog-title"
+        className="bento-card w-full max-w-md rounded-3xl border border-[#D3CCC7]/20 p-6 shadow-2xl"
+        dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      >
+        <div className="mb-4 flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#EF0606]/15 text-[#EF0606]">
+            <Trash2 className="h-5 w-5" />
+          </div>
+          <h2 id="confirm-dialog-title" className="text-lg font-extrabold">
+            {title || t.confirmDeleteTitle}
+          </h2>
+        </div>
+        <p className="text-sm leading-relaxed opacity-75">{message}</p>
+        {error && <p role="alert" className="mt-3 text-xs text-[#EF0606]">{error}</p>}
+        <div className="mt-6 flex justify-end gap-2">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onCancel}
+            className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2.5 text-sm font-bold hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
+          >
+            {t.cancel}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onConfirm}
+            className="inline-flex min-w-24 items-center justify-center gap-2 rounded-xl bg-[#EF0606] px-4 py-2.5 text-sm font-bold text-white hover:opacity-90 disabled:opacity-60"
+          >
+            {pending && <LoadingSpinner />}
+            {t.delete}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+const inputCls =
+  'w-full rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-3.5 py-2.5 text-sm outline-none focus:border-[#EF0606] dark:bg-white/5';
+const labelCls = 'mb-1 block text-xs font-bold opacity-75';
+
+export function ClientModal({
+  initial,
+  title,
+  t,
+  onClose,
+  onSave,
+  onUploadPhoto,
+  onDeletePendingPhoto
+}) {
+  const { pendingKey, error, run } = useApiAction();
+  const [photoFile, setPhotoFile] = useState(null);
+  const [form, setForm] = useState({
+    id: initial?.id || null,
+    name_ar: initial?.name_ar || '',
+    name_en: initial?.name_en || '',
+    category: initial?.category || '',
+    phone: initial?.phone || '',
+    monthly_fee: initial?.monthly_fee ?? 10000,
+    pkg_videos: initial?.pkg_videos ?? 8,
+    pkg_shooting: initial?.pkg_shooting ?? 2,
+    pkg_content: initial?.pkg_content ?? 8,
+    pkg_designs: initial?.pkg_designs ?? 12,
+    pkg_stories: initial?.pkg_stories ?? 30,
+    pkg_posts: initial?.pkg_posts ?? 0,
+    status: initial?.status || 'active',
+    notes: initial?.notes || ''
+  });
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.name_ar.trim()) return;
+    await run('submit', async () => {
+      let uploadedUrl = null;
+      try {
+        const payload = { ...form };
+        if (!form.id && photoFile) {
+          uploadedUrl = await onUploadPhoto(photoFile);
+          if (!uploadedUrl) throw new Error('Photo upload did not return a URL');
+          payload.logo_url = uploadedUrl;
+        }
+        await onSave(payload);
+      } catch (saveError) {
+        if (uploadedUrl) {
+          try {
+            await onDeletePendingPhoto(uploadedUrl);
+          } catch (cleanupError) {
+            throw new Error(
+              `${saveError.message}; uploaded photo cleanup failed: ${cleanupError.message}`
+            );
+          }
+        }
+        throw saveError;
+      }
+    });
+  };
+
+  return (
+    <ModalFrame title={title || (form.id ? `${t.edit}: ${form.name_ar}` : t.addClient)} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>{t.clientNameAr}</label>
+            <input
+              required
+              value={form.name_ar}
+              onChange={(e) => setForm({ ...form, name_ar: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.clientNameEn}</label>
+            <input
+              value={form.name_en}
+              onChange={(e) => setForm({ ...form, name_en: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.clientCategory}</label>
+            <input
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.phone}</label>
+            <input
+              type="tel"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              dir="ltr"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.monthlyFee} ({t.egp})</label>
+            <input
+              type="number"
+              min="0"
+              value={form.monthly_fee}
+              onChange={(e) => setForm({ ...form, monthly_fee: Number(e.target.value) })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.status}</label>
+            <select
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+              className={inputCls}
+            >
+              <option value="active" className="bg-black text-white">{t.active}</option>
+              <option value="paused" className="bg-black text-white">{t.paused}</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {[
+            ['pkg_videos', t.videos],
+            ['pkg_shooting', t.shooting],
+            ['pkg_content', t.content],
+            ['pkg_designs', t.designs],
+            ['pkg_stories', t.stories],
+            ['pkg_posts', t.posts]
+          ].map(([key, label]) => (
+            <div key={key}>
+              <label className={labelCls}>{label}</label>
+              <input
+                type="number"
+                min="0"
+                value={form[key]}
+                onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })}
+                className={inputCls}
+              />
+            </div>
+          ))}
+        </div>
+
+        <div>
+          <label className={labelCls}>{t.notes}</label>
+          <textarea
+            rows={2}
+            value={form.notes}
+            onChange={(e) => setForm({ ...form, notes: e.target.value })}
+            className={inputCls}
+          />
+        </div>
+
+        {!form.id && (
+          <div>
+            <label className={labelCls}>{t.uploadLogo}</label>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+              className={inputCls}
+            />
+            {photoFile && <p className="mt-1 text-xs opacity-65">{photoFile.name}</p>}
+          </div>
+        )}
+
+        <ActionError message={error} />
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+            {pendingKey === 'submit' && <LoadingSpinner />}
+            {t.save}
+          </button>
+        </div>
+      </form>
+    </ModalFrame>
+  );
+}
+
+export function PaymentModal({ clients, initialClient, month, t, lang, onClose, onSave }) {
+  const { pendingKey, error, run } = useApiAction();
+  const defaultClient = initialClient || clients[0] || null;
+  const [clientId, setClientId] = useState(defaultClient ? String(defaultClient.id) : '');
+  const selected = clients.find((c) => String(c.id) === clientId);
+  const [amount, setAmount] = useState(selected ? String(selected.remaining_amount || selected.effective_fee || 0) : '');
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [method, setMethod] = useState('InstaPay');
+  const [notes, setNotes] = useState('');
+
+  const handleClientChange = (newId) => {
+    setClientId(newId);
+    const c = clients.find((item) => String(item.id) === newId);
+    if (c) setAmount(String(c.remaining_amount > 0 ? c.remaining_amount : c.effective_fee));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!clientId || Number(amount) <= 0) return;
+    await run('submit', () => onSave({
+      client_id: Number(clientId),
+      month,
+      amount: Number(amount),
+      payment_date: paymentDate,
+      method,
+      notes
+    }));
+  };
+
+  return (
+    <ModalFrame title={t.recordPayment} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className={labelCls}>{t.client}</label>
+          <select value={clientId} onChange={(e) => handleClientChange(e.target.value)} className={inputCls}>
+            {clients.map((c) => (
+              <option key={c.id} value={String(c.id)} className="bg-black text-white">
+                {lang === 'ar' ? c.name_ar : c.name_en || c.name_ar} ({t.remaining}: {formatMoney(c.remaining_amount)} {t.egp})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>{t.amount}</label>
+            <input
+              type="number"
+              min="1"
+              required
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.paymentDate}</label>
+            <input
+              type="date"
+              required
+              value={paymentDate}
+              onChange={(e) => setPaymentDate(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className={labelCls}>{t.paymentMethod}</label>
+          <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>
+            <option value="InstaPay" className="bg-black text-white">InstaPay</option>
+            <option value="Vodafone Cash" className="bg-black text-white">Vodafone Cash</option>
+            <option value="Cash" className="bg-black text-white">Cash / كاش</option>
+            <option value="Bank Transfer" className="bg-black text-white">Bank Transfer / تحويل بنكي</option>
+          </select>
+        </div>
+
+        <div>
+          <label className={labelCls}>{t.notes}</label>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} />
+        </div>
+
+        <ActionError message={error} />
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+            {pendingKey === 'submit' && <LoadingSpinner />}
+            {t.save}
+          </button>
+        </div>
+      </form>
+    </ModalFrame>
+  );
+}
+
+export function PaymentHistoryModal({ client, t, lang, onClose, onDeletePayment }) {
+  const { pendingKey, error, run } = useApiAction();
+  const [paymentToDelete, setPaymentToDelete] = useState(null);
+  const name = lang === 'ar' ? client.name_ar : client.name_en || client.name_ar;
+  const confirmPaymentDelete = () => {
+    if (!paymentToDelete) return;
+    const payment = paymentToDelete;
+    run(payment.id, async () => {
+      await onDeletePayment(payment.id);
+      setPaymentToDelete(null);
+    });
+  };
+  return (
+    <ModalFrame title={`${t.paymentHistory} — ${name}`} onClose={onClose}>
+      <div className="space-y-3">
+        <ActionError message={error} />
+        {(client.payments || []).length === 0 ? (
+          <p className="py-6 text-center text-sm opacity-65">{t.noPaymentsYet}</p>
+        ) : (
+          client.payments.map((p) => (
+            <div
+              key={p.id}
+              className="flex items-center justify-between rounded-2xl border border-[#D3CCC7]/20 bg-black/[0.03] px-4 py-3 dark:bg-white/[0.03]"
+            >
+              <div>
+                <div className="num-tabular text-sm font-extrabold text-emerald-500">
+                  {formatMoney(p.amount)} {t.egp}
+                </div>
+                <div className="text-xs opacity-65">
+                  {p.payment_date} • {p.method} {p.notes ? `• ${p.notes}` : ''}
+                </div>
+              </div>
+              <button
+                disabled={pendingKey !== null}
+                onClick={() => setPaymentToDelete(p)}
+                className="rounded-lg p-1.5 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50 cursor-pointer"
+              >
+                {pendingKey === p.id ? <LoadingSpinner /> : <Trash2 className="h-4 w-4" />}
+              </button>
+            </div>
+          ))
+        )}
+        {paymentToDelete && (
+          <ConfirmDialog
+            title={t.confirmDeleteTitle}
+            message={t.confirmDeletePayment}
+            t={t}
+            lang={lang}
+            error={error}
+            pending={pendingKey === paymentToDelete.id}
+            onCancel={() => setPaymentToDelete(null)}
+            onConfirm={confirmPaymentDelete}
+          />
+        )}
+      </div>
+    </ModalFrame>
+  );
+}
+
+export function EmployeeModal({
+  initial,
+  t,
+  onClose,
+  onSave,
+  onUploadPhoto,
+  onDeletePendingPhoto
+}) {
+  const { pendingKey, error, run } = useApiAction();
+  const [photoFile, setPhotoFile] = useState(null);
+  const [form, setForm] = useState({
+    id: initial?.id || null,
+    name_ar: initial?.name_ar || '',
+    name_en: initial?.name_en || '',
+    role: initial?.role || '',
+    monthly_salary: initial?.monthly_salary ?? 0,
+    phone: initial?.phone || '',
+    responsibilities: initial?.responsibilities || '',
+    avatar_color: initial?.avatar_color || '#EF0606',
+    status: initial?.status || 'active'
+  });
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.name_ar.trim()) return;
+    await run('submit', async () => {
+      let uploadedUrl = null;
+      try {
+        const payload = { ...form };
+        if (!form.id && photoFile) {
+          uploadedUrl = await onUploadPhoto(photoFile);
+          if (!uploadedUrl) throw new Error('Photo upload did not return a URL');
+          payload.photo_url = uploadedUrl;
+        }
+        await onSave(payload);
+      } catch (saveError) {
+        if (uploadedUrl) {
+          try {
+            await onDeletePendingPhoto(uploadedUrl);
+          } catch (cleanupError) {
+            throw new Error(
+              `${saveError.message}; uploaded photo cleanup failed: ${cleanupError.message}`
+            );
+          }
+        }
+        throw saveError;
+      }
+    });
+  };
+
+  return (
+    <ModalFrame title={form.id ? `${t.edit}: ${form.name_ar}` : t.addEmployee} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>{t.empNameAr}</label>
+            <input required value={form.name_ar} onChange={(e) => setForm({ ...form, name_ar: e.target.value })} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>{t.empNameEn}</label>
+            <input value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>{t.empRole}</label>
+            <input required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>{t.baseSalary} ({t.egp})</label>
+            <input
+              type="number"
+              min="0"
+              value={form.monthly_salary}
+              onChange={(e) => setForm({ ...form, monthly_salary: Number(e.target.value) })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.phone}</label>
+            <input
+              type="tel"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              dir="ltr"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Avatar Color</label>
+            <input
+              type="color"
+              value={form.avatar_color}
+              onChange={(e) => setForm({ ...form, avatar_color: e.target.value })}
+              className="h-10 w-full rounded-xl border border-[#D3CCC7]/25 bg-transparent p-1"
+            />
+          </div>
+        </div>
+
+        {!form.id && (
+          <div>
+            <label className={labelCls}>{t.uploadPhoto}</label>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+              className={inputCls}
+            />
+            {photoFile && <p className="mt-1 text-xs opacity-65">{photoFile.name}</p>}
+          </div>
+        )}
+
+        <div>
+          <label className={labelCls}>{t.responsibilities}</label>
+          <textarea
+            rows={3}
+            value={form.responsibilities}
+            onChange={(e) => setForm({ ...form, responsibilities: e.target.value })}
+            className={inputCls}
+          />
+        </div>
+
+        <ActionError message={error} />
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+            {pendingKey === 'submit' && <LoadingSpinner />}
+            {t.save}
+          </button>
+        </div>
+      </form>
+    </ModalFrame>
+  );
+}
+
+export function SalaryModal({ employee, month, t, lang, onClose, onSave }) {
+  const { pendingKey, error, run } = useApiAction();
+  const [baseSalary, setBaseSalary] = useState(Number(employee.base_salary || 0));
+  const [bonus, setBonus] = useState(Number(employee.bonus || 0));
+  const [deduction, setDeduction] = useState(Number(employee.deduction || 0));
+  const [paidAmount, setPaidAmount] = useState(Number(employee.paid_amount || 0));
+  const [paidDate, setPaidDate] = useState(employee.month_paid_date || new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState(employee.month_notes || '');
+  const [syncBase, setSyncBase] = useState(true);
+
+  const net = Math.max(0, Number(baseSalary) + Number(bonus) - Number(deduction));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await run('submit', () => onSave({
+      employee_id: employee.id,
+      month,
+      base_salary: Number(baseSalary),
+      bonus: Number(bonus),
+      deduction: Number(deduction),
+      paid_amount: Number(paidAmount),
+      paid_date: paidDate,
+      notes,
+      sync_base: syncBase
+    }));
+  };
+
+  const name = lang === 'ar' ? employee.name_ar : employee.name_en || employee.name_ar;
+
+  return (
+    <ModalFrame title={`${t.editSalary} — ${name}`} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className={labelCls}>{t.baseSalary}</label>
+            <input type="number" min="0" value={baseSalary} onChange={(e) => setBaseSalary(e.target.value)} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>{t.bonus}</label>
+            <input type="number" min="0" value={bonus} onChange={(e) => setBonus(e.target.value)} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>{t.deduction}</label>
+            <input type="number" min="0" value={deduction} onChange={(e) => setDeduction(e.target.value)} className={inputCls} />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-2xl bg-black/10 px-4 py-3 dark:bg-white/5">
+          <span className="text-xs font-bold">{t.netSalary}</span>
+          <span className="num-tabular text-lg font-black text-[#EF0606]">
+            {formatMoney(net)} {t.egp}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>{t.paidSalary}</label>
+            <div className="flex gap-2">
+              <input type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} className={inputCls} />
+              <button
+                type="button"
+                onClick={() => setPaidAmount(net)}
+                className="shrink-0 rounded-xl border border-[#EF0606]/40 px-3 text-[11px] font-bold text-[#EF0606] hover:bg-[#EF0606] hover:text-white cursor-pointer"
+              >
+                100%
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className={labelCls}>{t.paymentDate}</label>
+            <input type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} className={inputCls} />
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs opacity-80 cursor-pointer">
+          <input type="checkbox" checked={syncBase} onChange={(e) => setSyncBase(e.target.checked)} />
+          <span>{lang === 'ar' ? 'تحديث الراتب الأساسي الافتراضي للموظف للشهر القادم أيضاً' : 'Also update default monthly salary for future months'}</span>
+        </label>
+
+        <div>
+          <label className={labelCls}>{t.notes}</label>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} />
+        </div>
+
+        <ActionError message={error} />
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+            {pendingKey === 'submit' && <LoadingSpinner />}
+            {t.save}
+          </button>
+        </div>
+      </form>
+    </ModalFrame>
+  );
+}
+
+export function TaskModal({ initial, clients, employees, month, t, lang, onClose, onSave }) {
+  const { pendingKey, error, run } = useApiAction();
+  const [form, setForm] = useState({
+    id: initial?.id || null,
+    title: initial?.title || '',
+    client_id: initial?.client_id ? String(initial.client_id) : (clients[0] ? String(clients[0].id) : ''),
+    employee_id: initial?.employee_id ? String(initial.employee_id) : (employees[0] ? String(employees[0].id) : ''),
+    category: initial?.category || 'shooting',
+    status: initial?.status || 'todo',
+    priority: initial?.priority || 'medium',
+    due_date: initial?.due_date || '',
+    notes: initial?.notes || '',
+    month: initial?.month || month
+  });
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    await run('submit', () => onSave(form));
+  };
+
+  return (
+    <ModalFrame title={form.id ? t.edit : t.addTask} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className={labelCls}>{t.taskTitle}</label>
+          <input
+            required
+            placeholder={lang === 'ar' ? 'مثال: تصوير ريلز المناهري أو مونتاج فيديو #2' : 'e.g. Shoot Al-Manahry Reels'}
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            className={inputCls}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>{t.client}</label>
+            <select value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} className={inputCls}>
+              <option value="" className="bg-black text-white">—</option>
+              {clients.map((c) => (
+                <option key={c.id} value={String(c.id)} className="bg-black text-white">
+                  {lang === 'ar' ? c.name_ar : c.name_en || c.name_ar}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>{t.employee}</label>
+            <select value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} className={inputCls}>
+              <option value="" className="bg-black text-white">—</option>
+              {employees.map((emp) => (
+                <option key={emp.id} value={String(emp.id)} className="bg-black text-white">
+                  {lang === 'ar' ? emp.name_ar : emp.name_en || emp.name_ar} ({emp.role})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={labelCls}>{t.category}</label>
+            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
+              {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'other'].map((cat) => (
+                <option key={cat} value={cat} className="bg-black text-white">{t[cat]}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={labelCls}>{t.status}</label>
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={inputCls}>
+              {['todo', 'in_progress', 'review', 'delivered'].map((st) => (
+                <option key={st} value={st} className="bg-black text-white">{t[st]}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={labelCls}>{t.priority}</label>
+            <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className={inputCls}>
+              {['low', 'medium', 'high'].map((pr) => (
+                <option key={pr} value={pr} className="bg-black text-white">{t[pr]}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={labelCls}>{t.dueDate}</label>
+            <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>{t.monthLabel}</label>
+            <input readOnly value={formatMonthLabel(form.month, lang)} className={`${inputCls} opacity-70`} />
+          </div>
+        </div>
+
+        <div>
+          <label className={labelCls}>{t.notes}</label>
+          <textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={inputCls} />
+        </div>
+
+        <ActionError message={error} />
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+            {pendingKey === 'submit' && <LoadingSpinner />}
+            {t.save}
+          </button>
+        </div>
+      </form>
+    </ModalFrame>
+  );
+}
+
+export function LongTaskModal({
+  initial,
+  clients,
+  employees,
+  month,
+  t,
+  lang,
+  onClose,
+  onSave
+}) {
+  const { pendingKey, error, run } = useApiAction();
+  const [form, setForm] = useState({
+    id: initial?.id || null,
+    title: initial?.title || '',
+    client_id: initial?.client_id ? String(initial.client_id) : (clients[0] ? String(clients[0].id) : ''),
+    employee_id: initial?.employee_id ? String(initial.employee_id) : (employees[0] ? String(employees[0].id) : ''),
+    category: initial?.category || 'videos',
+    month: initial?.month || month,
+    target_count: initial?.target_count ?? 1,
+    completed_count: initial?.completed_count ?? 0,
+    notes: initial?.notes || ''
+  });
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!form.title.trim() || !form.client_id || !form.employee_id) return;
+    await run('submit', () =>
+      onSave({
+        ...form,
+        title: form.title.trim(),
+        client_id: Number(form.client_id),
+        employee_id: Number(form.employee_id),
+        target_count: Number(form.target_count),
+        completed_count: Number(form.completed_count),
+        notes: form.notes.trim()
+      })
+    );
+  };
+
+  return (
+    <ModalFrame title={form.id ? t.editLongTask : t.addLongTask} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className={labelCls}>{t.taskTitle}</label>
+          <input
+            required
+            maxLength={160}
+            value={form.title}
+            onChange={(event) => setForm({ ...form, title: event.target.value })}
+            className={inputCls}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>{t.client}</label>
+            <select
+              required
+              value={form.client_id}
+              onChange={(event) => setForm({ ...form, client_id: event.target.value })}
+              className={inputCls}
+            >
+              <option value="" className="bg-black text-white">—</option>
+              {clients.map((client) => (
+                <option key={client.id} value={String(client.id)} className="bg-black text-white">
+                  {lang === 'ar' ? client.name_ar : client.name_en || client.name_ar}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>{t.employee}</label>
+            <select
+              required
+              value={form.employee_id}
+              onChange={(event) => setForm({ ...form, employee_id: event.target.value })}
+              className={inputCls}
+            >
+              <option value="" className="bg-black text-white">—</option>
+              {employees.map((employee) => (
+                <option key={employee.id} value={String(employee.id)} className="bg-black text-white">
+                  {lang === 'ar' ? employee.name_ar : employee.name_en || employee.name_ar}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>{t.category}</label>
+            <select
+              value={form.category}
+              onChange={(event) => setForm({ ...form, category: event.target.value })}
+              className={inputCls}
+            >
+              {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'other'].map((category) => (
+                <option key={category} value={category} className="bg-black text-white">{t[category]}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>{t.monthLabel}</label>
+            <input readOnly value={formatMonthLabel(form.month, lang)} className={`${inputCls} opacity-70`} />
+          </div>
+          <div>
+            <label className={labelCls}>{t.goalTarget}</label>
+            <input
+              required
+              type="number"
+              min="1"
+              step="1"
+              value={form.target_count}
+              onChange={(event) => setForm({ ...form, target_count: event.target.value })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.goalCompleted}</label>
+            <input
+              required
+              type="number"
+              min="0"
+              max={form.target_count}
+              step="1"
+              value={form.completed_count}
+              onChange={(event) => setForm({ ...form, completed_count: event.target.value })}
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className={labelCls}>{t.notes}</label>
+          <textarea
+            rows={2}
+            maxLength={2000}
+            value={form.notes}
+            onChange={(event) => setForm({ ...form, notes: event.target.value })}
+            className={inputCls}
+          />
+        </div>
+
+        <ActionError message={error} />
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+            {pendingKey === 'submit' && <LoadingSpinner />}
+            {t.save}
+          </button>
+        </div>
+      </form>
+    </ModalFrame>
+  );
+}

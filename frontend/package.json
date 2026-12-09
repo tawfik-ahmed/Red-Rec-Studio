@@ -1,0 +1,25 @@
+{
+  "name": "redrec-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "both": "concurrently --kill-others --names backend,frontend \"npm --prefix ../backend run start:dev\" \"npm run dev\"",
+    "dev": "vite --config vite.config.mjs --port 5173 --strictPort",
+    "build": "vite build --config vite.config.mjs",
+    "preview": "vite preview --config vite.config.mjs"
+  },
+  "dependencies": {
+    "html2pdf.js": "^0.14.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.8",
+    "@vitejs/plugin-react": "^4.5.0",
+    "concurrently": "^9.2.1",
+    "tailwindcss": "^4.1.8",
+    "vite": "^6.3.5"
+  }
+}

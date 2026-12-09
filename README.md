@@ -1,0 +1,38 @@
+# RedRec Studios Agency OS
+
+The app is split into a React/Vite frontend in `frontend/` and a NestJS/MongoDB API in `backend/`.
+
+## Setup
+
+1. Install dependencies:
+   ```sh
+   npm install --prefix backend
+   npm install --prefix frontend
+   ```
+2. Create `backend/.env` and set `MONGODB_URI` to your MongoDB connection string. The backend uses `redrec_system` by default; set `MONGODB_DB` to override it. To upload client or employee photos, also set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
+3. Configure authentication in `backend/.env`:
+   ```env
+   AUTH_TOKEN_SECRET=<a random secret of at least 32 characters>
+   ```
+   Generate a unique `AUTH_TOKEN_SECRET` for each deployment with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` and keep it private. The backend does not create users at startup. After signing in, admins and owners can create a user and linked employee together from the Accounts page; the employee link is stored as a MongoDB ObjectId reference. `User.role` controls access while `Employee.role` remains the job title. Usernames and passwords do not require email addresses or email verification.
+4. Use one of the three root commands:
+   ```sh
+   npm run backend
+   npm run frontend
+   npm run both
+   ```
+   Use `backend` or `frontend` to run a single app; `both` starts the API and frontend together. The frontend runs at `http://localhost:5173`.
+
+To build for production, run `npm --prefix frontend run build` and `npm --prefix backend run build`, then start the API with `npm --prefix backend run start:prod`. It serves the app and API from `http://localhost:3001`.
+
+Backend features are organized under `backend/src/modules/`; each feature owns its controllers, services, DTOs, and database models.
+
+Tasks support one-off assignments and monthly long-task goals. Long goals are stored separately in `long_tasks`, assigned to a client and team member, and scoped to the currently selected month. Admins and owners set the target and manually update the completed count; team members can view progress but cannot edit it. Monthly salary records, client payments/progress, and tasks are likewise scoped to their selected month.
+
+Authorization roles are `member`, `admin`, and `owner`. Owners can transfer ownership to another account from the Accounts page; the previous owner is demoted to admin, after which the new owner can delete that account if needed. Owner accounts cannot be deleted while they hold the owner role. Owners can manage members and admins, including demoting admins to members. Admins can create members/admins, manage members, and promote members to admin, but cannot change or delete existing admin or owner accounts.
+
+All API routes require a signed-in account except `POST /api/auth/login` and `POST /api/auth/logout`. Login sets an eight-hour HttpOnly session cookie; the token is not returned in the response body or exposed to frontend JavaScript. Logout clears the cookie on the server. Passwords are stored as salted scrypt hashes. Members have read-only workspace access except for submitting target clients and editing their own phone number and photo. Members can see salary details only for the employee linked to their account. Admins and owners can review target clients, change workspace data, and manage accounts subject to the role hierarchy above.
+
+Team members submit potential clients from the Target Clients page. Submissions are stored in the separate `target_clients` collection with the submitter's employee reference and a `pending`, `approved`, or `declined` status. Members see only their own submissions; admins see and review all. Approving opens the regular client form; the client is created and linked to the submission after the admin completes it. Existing client phone numbers are checked for duplicates during approval.
+
+For new records, upload a photo first with `POST /api/uploads/clients/photo` or `POST /api/uploads/employees/photo`, then send the returned URL as `logo_url` or `photo_url` with the normal create request. Existing records use the ID-based upload routes to replace photos; the matching delete routes remove them from Cloudinary. Uploads are held in memory and sent directly to Cloudinary—uploaded files are never written to server disk. MongoDB stores only the photo URL.
