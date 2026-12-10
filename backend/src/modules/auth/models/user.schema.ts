@@ -25,6 +25,9 @@ export class User {
   @Prop({ type: String, required: true, enum: Object.values(UserRole) })
   role: UserRole;
 
+  @Prop({ type: Boolean, required: true, default: true })
+  isActive: boolean;
+
   @Prop({ type: Types.ObjectId, ref: 'Employee', required: true })
   employee: PopulatedDoc<EmployeeDocument>;
 

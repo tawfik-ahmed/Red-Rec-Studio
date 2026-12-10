@@ -137,6 +137,7 @@ export class DashboardService {
         month_deduction: deduction,
         month_paid_amount: paid,
         month_paid_date: salary ? salary.paid_date || '' : '',
+        month_payments: salary ? salary.payments || [] : [],
         month_notes: salary ? salary.notes || '' : '',
         photo_url: employee.photo_url || '',
         base_salary: base,
@@ -199,9 +200,11 @@ export class DashboardService {
     for (const setting of settingsDocs) settings[setting.key] = setting.value;
 
     const isAdmin = hasAdminAccess(currentUser.role);
+    const ownEmployeeId = currentUser.employee?.id;
     const visibleEmployees = isAdmin
       ? employees
       : employees.map((employee) => {
+            if (Number(employee.id) === Number(ownEmployeeId)) return employee;
             const {
               monthly_salary,
               month_base_salary,
@@ -209,6 +212,7 @@ export class DashboardService {
               month_deduction,
               month_paid_amount,
               month_paid_date,
+              month_payments,
               month_notes,
               base_salary,
               bonus,
@@ -334,6 +338,8 @@ export class DashboardService {
       markDark: readImage('brand/mark-dark.jpg', 'image/jpeg'),
       markLight: readImage('brand/mark-light.png', 'image/png'),
       markWhite: readImage('brand/mark-white.png', 'image/png'),
+      seal: readImage('brand/redrec-seal.png', 'image/png'),
+      signature: readImage('brand/redrec-signature.png', 'image/png'),
     };
   }
 

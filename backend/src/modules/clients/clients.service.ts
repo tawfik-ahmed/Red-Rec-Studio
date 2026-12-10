@@ -25,7 +25,15 @@ import {
 import { CATEGORY_TO_PROGRESS_FIELD } from '../tasks/task.constants';
 import { CloudinaryService } from '../uploads/cloudinary.service';
 import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
-import { TranslationService } from '../common/translation.service';
+
+const PACKAGE_FIELD_BY_PROGRESS_FIELD: Record<string, keyof Client> = {
+  done_videos: 'pkg_videos',
+  done_shooting: 'pkg_shooting',
+  done_content: 'pkg_content',
+  done_designs: 'pkg_designs',
+  done_stories: 'pkg_stories',
+  done_posts: 'pkg_posts',
+};
 
 @Injectable()
 export class ClientsService {
@@ -42,7 +50,6 @@ export class ClientsService {
     private readonly longTaskModel: Model<LongTaskDocument>,
     private readonly counterService: CounterService,
     private readonly cloudinaryService: CloudinaryService,
-    private readonly translationService: TranslationService,
   ) {}
 
   async ensureClientMonth(clientId: number, month: string): Promise<void> {
@@ -76,16 +83,35 @@ export class ClientsService {
     field: string,
     amount: number,
   ): Promise<void> {
+    const packageField = PACKAGE_FIELD_BY_PROGRESS_FIELD[field];
+    if (!packageField) {
+      throw new BadRequestException('Invalid progress field');
+    }
+    const client = await this.clientModel.findOne({ id: clientId }).lean();
+    if (!client) throw new NotFoundException('Client not found.');
+    const target = Math.max(0, Number(client[packageField] || 0));
+
     await this.progressModel.updateOne(
       { client_id: clientId, month },
-      { $inc: { [field]: amount } },
+      [
+        {
+          $set: {
+            [field]: {
+              $min: [
+                target,
+                {
+                  $max: [
+                    0,
+                    { $add: [{ $ifNull: [`$${field}`, 0] }, amount] },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      ],
+      { updatePipeline: true },
     );
-    if (amount < 0) {
-      await this.progressModel.updateOne(
-        { client_id: clientId, month, [field]: { $lt: 0 } },
-        { $set: { [field]: 0 } },
-      );
-    }
   }
 
   decrementProgressField(
@@ -160,11 +186,7 @@ export class ClientsService {
       (!payload.category_ar && !legacyCategoryIsArabic ? legacyCategory : '');
     const categoryArabic =
       payload.category_ar?.trim() ||
-      (categoryEnglish
-        ? await this.translationService.englishToArabic(categoryEnglish)
-        : legacyCategoryIsArabic
-          ? legacyCategory
-          : '');
+      (!categoryEnglish && legacyCategoryIsArabic ? legacyCategory : '');
     const data = {
       name_ar: payload.name_ar,
       name_en: payload.name_en || '',
@@ -225,14 +247,24 @@ export class ClientsService {
   }
 
   async updateProgress(clientId: number, dto: UpdateProgressDto) {
-    const allowed = new Set(Object.values(CATEGORY_TO_PROGRESS_FIELD));
-    if (!allowed.has(dto.field)) {
+    const packageField = PACKAGE_FIELD_BY_PROGRESS_FIELD[dto.field];
+    if (
+      !packageField ||
+      !new Set(Object.values(CATEGORY_TO_PROGRESS_FIELD)).has(dto.field)
+    ) {
       throw new BadRequestException('Invalid progress field');
     }
+    const client = await this.clientModel.findOne({ id: clientId }).lean();
+    if (!client) throw new NotFoundException('Client not found.');
+    const target = Math.max(0, Number(client[packageField] || 0));
     await this.ensureClientMonth(clientId, dto.month);
     await this.progressModel.updateOne(
       { client_id: clientId, month: dto.month },
-      { $set: { [dto.field]: Math.max(0, Number(dto.value || 0)) } },
+      {
+        $set: {
+          [dto.field]: Math.min(target, Math.max(0, Number(dto.value || 0))),
+        },
+      },
     );
     return { ok: true };
   }

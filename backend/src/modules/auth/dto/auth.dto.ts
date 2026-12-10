@@ -1,6 +1,7 @@
 import {
   IsEnum,
   IsIn,
+  IsBoolean,
   IsMongoId,
   IsOptional,
   IsString,
@@ -49,4 +50,9 @@ export class CreateUserDto {
 export class UpdateUserRoleDto {
   @IsIn([UserRole.ADMIN, UserRole.MEMBER, UserRole.OWNER])
   role: UserRole.ADMIN | UserRole.MEMBER | UserRole.OWNER;
+}
+
+export class UpdateUserActiveDto {
+  @IsBoolean()
+  isActive: boolean;
 }

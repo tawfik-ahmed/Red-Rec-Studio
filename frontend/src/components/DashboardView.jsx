@@ -42,7 +42,14 @@ export function DashboardView({
   isAdmin,
   viewerEmployeeId
 }) {
-  const { clients = [], employees = [], tasks = [], trend = [], month } = snapshot;
+  const {
+    clients = [],
+    employees = [],
+    tasks = [],
+    longTasks = [],
+    trend = [],
+    month
+  } = snapshot;
 
   const activeClients = clients.filter((c) => c.status === 'active');
   const totalExpected = activeClients.reduce((s, c) => s + Number(c.effective_fee || 0), 0);
@@ -53,9 +60,20 @@ export function DashboardView({
   const totalPayroll = employees.reduce((s, e) => s + Number(e.net_salary || 0), 0);
   const paidPayroll = employees.reduce((s, e) => s + Number(e.paid_amount || 0), 0);
   const payrollOutstanding = employees.reduce((s, e) => s + Number(e.remaining_salary || 0), 0);
-  const deliveredTasks = tasks.filter((tk) => tk.status === 'delivered').length;
-  const taskCompletionRate = tasks.length > 0
-    ? Math.round((deliveredTasks / tasks.length) * 100)
+  const deliveredTasks =
+    tasks.filter((tk) => tk.status === 'delivered').length +
+    longTasks.reduce(
+      (total, task) => total + Number(task.completed_count || 0),
+      0
+    );
+  const totalTasks =
+    tasks.length +
+    longTasks.reduce(
+      (total, task) => total + Number(task.target_count || 0),
+      0
+    );
+  const taskCompletionRate = totalTasks > 0
+    ? Math.round((deliveredTasks / totalTasks) * 100)
     : 0;
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -154,7 +172,7 @@ export function DashboardView({
                       {t.monthlyTaskProgress}
                     </p>
                     <div className="mt-2 text-3xl font-black text-[#EFEEE8]">
-                      {deliveredTasks} <span className="text-base opacity-60">/ {tasks.length}</span>
+                      {deliveredTasks} <span className="text-base opacity-60">/ {totalTasks}</span>
                     </div>
                   </div>
                   <ProgressRing percent={taskCompletionRate} size={68} stroke={6} />
@@ -198,7 +216,7 @@ export function DashboardView({
                 <CheckSquare className="h-4 w-4 text-[#EF0606]" />
               </div>
               <div className="num-tabular mt-2 text-2xl font-black">
-                {deliveredTasks} <span className="text-xs font-medium opacity-60">/ {tasks.length}</span>
+                {deliveredTasks} <span className="text-xs font-medium opacity-60">/ {totalTasks}</span>
               </div>
             </div>
           </div>
@@ -388,7 +406,15 @@ export function DashboardView({
           <div className="space-y-3">
             {employees.map((e) => {
               const name = lang === 'ar' ? e.name_ar : (e.name_en || '—');
-              const empTasksCount = tasks.filter((tk) => Number(tk.employee_id) === Number(e.id)).length;
+              const empTasksCount =
+                tasks.filter((task) => Number(task.employee_id) === Number(e.id))
+                  .length +
+                longTasks
+                  .filter((task) => Number(task.employee_id) === Number(e.id))
+                  .reduce(
+                    (total, task) => total + Number(task.target_count || 0),
+                    0
+                  );
               return (
                 <div
                   key={e.id}

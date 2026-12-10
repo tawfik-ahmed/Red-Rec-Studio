@@ -8,7 +8,6 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { TargetClientsModule } from './modules/target-clients/target-clients.module';
-import { TranslationModule } from './modules/common/translation.module';
 
 @Module({
   imports: [
@@ -40,7 +39,6 @@ import { TranslationModule } from './modules/common/translation.module';
       },
     }),
     AuthModule,
-    TranslationModule,
     DashboardModule,
     UploadsModule,
     TargetClientsModule,

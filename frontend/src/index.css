@@ -375,6 +375,61 @@ html[data-accent="red"] [class*="shadow-red-"] {
   --tw-shadow-color: rgba(239, 6, 6, 0.3) !important;
 }
 
+html:not(.dark)[data-accent="red"] .sidebar-glass {
+  background: linear-gradient(
+    165deg,
+    rgba(239, 238, 232, 0.64),
+    rgba(211, 204, 199, 0.64)
+  );
+  color: #000000;
+}
+
+html:not(.dark)[data-accent="red"] .app-nav-item {
+  color: #000000;
+}
+
+html:not(.dark)[data-accent="red"] .app-nav-item:hover {
+  color: #000000;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+html:not(.dark)[data-accent="red"] .app-nav-item[aria-current="page"] {
+  color: #EFEEE8;
+  background: #000000 !important;
+}
+
+html:not(.dark)[data-accent="red"] .sidebar-workspace-label {
+  color: #000000 !important;
+  opacity: 0.72;
+}
+
+html:not(.dark)[data-accent="red"] .sidebar-user-card {
+  border-color: rgba(239, 238, 232, 0.25) !important;
+  background: rgba(0, 0, 0, 0.76) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+html:not(.dark)[data-accent="red"] [class*="text-emerald-"],
+html:not(.dark)[data-accent="red"] [class*="text-green-"],
+html:not(.dark)[data-accent="red"] [class*="text-sky-"],
+html:not(.dark)[data-accent="red"] [class*="text-blue-"],
+html:not(.dark)[data-accent="red"] [class*="text-violet-"],
+html:not(.dark)[data-accent="red"] [class*="text-teal-"],
+html:not(.dark)[data-accent="red"] [class*="text-cyan-"] {
+  color: #000000 !important;
+}
+
+html:not(.dark)[data-accent="red"] .hero-fintech-card [class*="text-emerald-"],
+html:not(.dark)[data-accent="red"] .hero-fintech-card [class*="text-green-"],
+html:not(.dark)[data-accent="red"] .hero-fintech-card [class*="text-sky-"],
+html:not(.dark)[data-accent="red"] .hero-fintech-card [class*="text-blue-"],
+html:not(.dark)[data-accent="red"] .hero-fintech-card [class*="text-violet-"],
+html:not(.dark)[data-accent="red"] .hero-fintech-card [class*="text-teal-"],
+html:not(.dark)[data-accent="red"] .hero-fintech-card [class*="text-cyan-"] {
+  color: #D3CCC7 !important;
+}
+
 /* Custom sleek scrollbar */
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-track { background: transparent; }

@@ -769,12 +769,41 @@ export function SalaryModal({ employee, month, t, lang, onClose, onSave }) {
   const [baseSalary, setBaseSalary] = useState(Number(employee.base_salary || 0));
   const [bonus, setBonus] = useState(Number(employee.bonus || 0));
   const [deduction, setDeduction] = useState(Number(employee.deduction || 0));
-  const [paidAmount, setPaidAmount] = useState(Number(employee.paid_amount || 0));
-  const [paidDate, setPaidDate] = useState(employee.month_paid_date || new Date().toISOString().slice(0, 10));
+  const [payments, setPayments] = useState(() => {
+    if (Array.isArray(employee.month_payments) && employee.month_payments.length) {
+      return employee.month_payments.map((payment) => ({
+        amount: Number(payment.amount || 0),
+        date: payment.date || '',
+        notes: payment.notes || ''
+      }));
+    }
+    return Number(employee.paid_amount || 0) > 0
+      ? [{
+          amount: Number(employee.paid_amount),
+          date: employee.month_paid_date || '',
+          notes: ''
+        }]
+      : [];
+  });
+  const [installmentAmount, setInstallmentAmount] = useState('');
+  const [installmentDate, setInstallmentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [installmentNotes, setInstallmentNotes] = useState('');
   const [notes, setNotes] = useState(employee.month_notes || '');
   const [syncBase, setSyncBase] = useState(true);
 
   const net = Math.max(0, Number(baseSalary) + Number(bonus) - Number(deduction));
+  const paidAmount = payments.reduce((total, payment) => total + Number(payment.amount || 0), 0);
+
+  const addInstallment = () => {
+    const amount = Number(installmentAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || !installmentDate) return;
+    setPayments((current) => [
+      ...current,
+      { amount, date: installmentDate, notes: installmentNotes.trim() }
+    ]);
+    setInstallmentAmount('');
+    setInstallmentNotes('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -784,8 +813,9 @@ export function SalaryModal({ employee, month, t, lang, onClose, onSave }) {
       base_salary: Number(baseSalary),
       bonus: Number(bonus),
       deduction: Number(deduction),
-      paid_amount: Number(paidAmount),
-      paid_date: paidDate,
+      paid_amount: paidAmount,
+      paid_date: payments.map((payment) => payment.date).filter(Boolean).sort().pop() || '',
+      payments,
       notes,
       sync_base: syncBase
     }));
@@ -818,25 +848,77 @@ export function SalaryModal({ employee, month, t, lang, onClose, onSave }) {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className={labelCls}>{t.paidSalary}</label>
-            <div className="flex gap-2">
-              <input type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} className={inputCls} />
-              <button
-                type="button"
-                onClick={() => setPaidAmount(net)}
-                className="shrink-0 rounded-xl border border-[#EF0606]/40 px-3 text-[11px] font-bold text-[#EF0606] hover:bg-[#EF0606] hover:text-white cursor-pointer"
-              >
-                100%
-              </button>
-            </div>
+        <section className="space-y-3 rounded-2xl border border-[#D3CCC7]/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-extrabold">{t.salaryInstallments}</h4>
+            <p className="text-xs font-bold">
+              {t.paidSalary}: <span className="num-tabular">{formatMoney(paidAmount)} {t.egp}</span>
+            </p>
           </div>
-          <div>
-            <label className={labelCls}>{t.paymentDate}</label>
-            <input type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} className={inputCls} />
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={installmentAmount}
+              onChange={(event) => setInstallmentAmount(event.target.value)}
+              placeholder={t.installmentAmount}
+              aria-label={t.installmentAmount}
+              className={inputCls}
+            />
+            <input
+              type="date"
+              value={installmentDate}
+              onChange={(event) => setInstallmentDate(event.target.value)}
+              aria-label={t.paymentDate}
+              className={inputCls}
+            />
+            <button
+              type="button"
+              disabled={!installmentAmount || Number(installmentAmount) <= 0 || !installmentDate}
+              onClick={addInstallment}
+              className="rounded-xl bg-[#EF0606] px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+            >
+              {t.addInstallment}
+            </button>
           </div>
-        </div>
+          <input
+            value={installmentNotes}
+            onChange={(event) => setInstallmentNotes(event.target.value)}
+            placeholder={t.notes}
+            aria-label={t.notes}
+            className={inputCls}
+          />
+          {payments.length ? (
+            <ul className="max-h-40 space-y-2 overflow-y-auto">
+              {payments.map((payment, index) => (
+                <li
+                  key={`${payment.date}-${index}`}
+                  className="flex items-center justify-between gap-3 rounded-xl bg-black/[0.03] px-3 py-2 text-xs dark:bg-white/[0.03]"
+                >
+                  <span className="min-w-0">
+                    <span dir="ltr" className="font-semibold">{payment.date || '—'}</span>
+                    {payment.notes && <span className="ms-2 opacity-70">{payment.notes}</span>}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <strong className="num-tabular">{formatMoney(payment.amount)} {t.egp}</strong>
+                    <button
+                      type="button"
+                      onClick={() => setPayments((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                      aria-label={t.removeInstallment}
+                      title={t.removeInstallment}
+                      className="rounded-lg p-1 text-[#EF0606] hover:bg-[#EF0606]/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs opacity-60">{t.noSalaryInstallments}</p>
+          )}
+        </section>
 
         <label className="flex items-center gap-2 text-xs opacity-80 cursor-pointer">
           <input type="checkbox" checked={syncBase} onChange={(e) => setSyncBase(e.target.checked)} />

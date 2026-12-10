@@ -34,7 +34,10 @@ import {
   LongTaskModal,
   RedRecMonthlyTaskModal
 } from './components/Modals';
-import { buildClientStatementHtml, buildEmployeeSlipHtml } from './utils/pdfTemplates';
+import {
+  buildClientStatementHtml,
+  buildEmployeeSalaryStatementHtml
+} from './utils/pdfTemplates';
 import { LoadingSpinner } from './components/LoadingSpinner';
 import { AdminAccountsPage, LoginScreen } from './components/AuthViews';
 import { ProfileView } from './components/ProfileView';
@@ -331,36 +334,39 @@ export default function App() {
   });
 
   const handleExportClientPdf = (client) => runPdfAction(`client-pdf-${client.id}`, async () => {
-    const html = buildClientStatementHtml({ client, month, brandAssets, lang });
-    const clientFileName = lang === 'ar'
-      ? client.name_ar || 'client'
-      : client.name_en || 'client';
+    const html = buildClientStatementHtml({ client, month, brandAssets });
+    const clientFileName = client.name_ar || client.name_en || 'client';
     const safeName = clientFileName.replace(/[^a-zA-Z0-9\u0600-\u06FF-_ ]/g, '');
     const res = await window.redrecAPI.exportPdf({
       html,
-      defaultFilename: `RedRec-${safeName}-${month}.pdf`
+      defaultFilename: `RedRec-كشف-حساب-${safeName}-${month}.pdf`
     });
     if (!res?.canceled) notify(t.pdfSaved);
   });
 
-  const handleExportEmployeePdf = (employee, tasks = snapshot?.tasks || []) => runPdfAction(`employee-pdf-${employee.id}`, async () => {
-    const html = buildEmployeeSlipHtml({
-      employee,
-      tasks,
-      month,
-      brandAssets,
-      lang
+  const handleExportEmployeeSalaryPdf = (employee) => {
+    if (!employee) return;
+    return runPdfAction(`employee-salary-pdf-${employee.id}`, async () => {
+      const html = buildEmployeeSalaryStatementHtml({
+        employee,
+        month,
+        tasks: (snapshot?.tasks || []).filter(
+          (task) => Number(task.employee_id) === Number(employee.id)
+        ),
+        longTasks: (snapshot?.longTasks || []).filter(
+          (task) => Number(task.employee_id) === Number(employee.id)
+        ),
+        brandAssets
+      });
+      const employeeName = employee.name_ar || employee.name_en || 'employee';
+      const safeName = employeeName.replace(/[^a-zA-Z0-9\u0600-\u06FF-_ ]/g, '');
+      const res = await window.redrecAPI.exportPdf({
+        html,
+        defaultFilename: `RedRec-كشف-راتب-${safeName}-${month}.pdf`
+      });
+      if (!res?.canceled) notify(t.pdfSaved);
     });
-    const employeeFileName = lang === 'ar'
-      ? employee.name_ar || 'employee'
-      : employee.name_en || 'employee';
-    const safeName = employeeFileName.replace(/[^a-zA-Z0-9\u0600-\u06FF-_ ]/g, '');
-    const res = await window.redrecAPI.exportPdf({
-      html,
-      defaultFilename: `RedRec-Salary-${safeName}-${month}.pdf`
-    });
-    if (!res?.canceled) notify(t.pdfSaved);
-  });
+  };
 
   if (!authReady) {
     return (
@@ -455,7 +461,7 @@ export default function App() {
           </div>
 
           <div className="mb-2 flex items-center justify-between gap-2 px-2">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">
+            <p className="sidebar-workspace-label text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">
               {t.workspace}
             </p>
             {renderAccentPicker('hidden lg:block')}
@@ -479,7 +485,7 @@ export default function App() {
             })}
           </nav>
 
-          <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
+          <div className="sidebar-user-card mt-4 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/10 text-xs font-black text-white">
                 {(currentEmployee?.photo_url || authUser.employee?.photo_url) ? (
@@ -717,19 +723,10 @@ export default function App() {
                   onOpenSalaryModal={(employee) =>
                     setSalaryModal({ open: true, employee })
                   }
+                  onExportSalaryStatement={handleExportEmployeeSalaryPdf}
+                  salaryPdfPendingId={pendingPdfAction}
                   onDeleteEmployee={async (id) => {
                     await window.redrecAPI.deleteEmployee(id);
-                    await loadSnapshot(month);
-                  }}
-                  onExportEmployeePdf={handleExportEmployeePdf}
-                  pendingPdfAction={pendingPdfAction}
-                  onUploadEmployeePhoto={async (employeeId) => {
-                    const url =
-                      await window.redrecAPI.uploadPhoto('employees', employeeId);
-                    if (url) await loadSnapshot(month);
-                  }}
-                  onRemoveEmployeePhoto={async (employeeId) => {
-                    await window.redrecAPI.removePhoto('employees', employeeId);
                     await loadSnapshot(month);
                   }}
                   onOpenTaskModal={(data) =>
@@ -781,11 +778,18 @@ export default function App() {
               element={
                 <ProfileView
                   user={authUser}
-                  employee={snapshot.employees.find((employee) => employee.id === authUser.employee?.id)}
+                  employee={currentEmployee}
                   tasks={snapshot.tasks}
+                  longTasks={snapshot.longTasks}
                   month={month}
                   t={t}
                   lang={lang}
+                  onExportSalaryStatement={() =>
+                    handleExportEmployeeSalaryPdf(currentEmployee)
+                  }
+                  salaryPdfPending={
+                    pendingPdfAction === `employee-salary-pdf-${currentEmployee?.id}`
+                  }
                   onUploadPhoto={async () => {
                     const employeeId = authUser.employee?.id;
                     if (!employeeId) return;
@@ -802,8 +806,6 @@ export default function App() {
                     await loadSnapshot(month);
                     notify(t.photoRemoved);
                   }}
-                  onExportPdf={handleExportEmployeePdf}
-                  pendingPdfAction={pendingPdfAction}
                   onUpdatePhone={async (phone) => {
                     try {
                       await window.redrecAPI.updateOwnEmployeePhone(phone);
@@ -913,9 +915,6 @@ export default function App() {
                 notify(t.invalidEgyptianPhone);
                 return;
               }
-              if (saveError?.status === 503) {
-                throw new Error(t.translationFailed);
-              }
               throw saveError;
             }
             await loadSnapshot(month);
@@ -973,9 +972,6 @@ export default function App() {
               if (isInvalidEgyptianPhoneError(saveError) && payload.phone?.trim()) {
                 notify(t.invalidEgyptianPhone);
                 return;
-              }
-              if (saveError?.status === 503) {
-                throw new Error(t.translationFailed);
               }
               throw saveError;
             }

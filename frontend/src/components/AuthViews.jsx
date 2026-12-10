@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
   LoaderCircle,
+  Power,
   Trash2,
   UserPlus
 } from 'lucide-react';
@@ -110,6 +111,7 @@ export function AdminAccountsPage({
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingRoleId, setSavingRoleId] = useState(null);
+  const [savingAccountStatusId, setSavingAccountStatusId] = useState(null);
   const [deletingAccountId, setDeletingAccountId] = useState(null);
   const [accountToDelete, setAccountToDelete] = useState(null);
   const [roleDrafts, setRoleDrafts] = useState({});
@@ -217,11 +219,9 @@ export function AdminAccountsPage({
         return;
       }
       setError(
-        createError?.status === 503
-          ? t.translationFailed
-          : createError instanceof Error
-            ? createError.message
-            : t.accountActionFailed
+        createError instanceof Error
+          ? createError.message
+          : t.accountActionFailed
       );
     } finally {
       setSaving(false);
@@ -312,6 +312,29 @@ export function AdminAccountsPage({
       setError(t.roleUpdateFailed);
     } finally {
       setSavingRoleId(null);
+    }
+  };
+
+  const updateAccountActive = async (account) => {
+    const isActive = !account.isActive;
+    if (!isActive && !window.confirm(t.confirmDeactivateAccount)) return;
+    setSavingAccountStatusId(account.id);
+    setError('');
+    setMessage('');
+    try {
+      const updatedUser = await window.redrecAPI.updateUserActive(account.id, isActive);
+      setUsers((currentUsers) =>
+        currentUsers.map((current) =>
+          current.id === account.id
+            ? { ...current, isActive: updatedUser.isActive }
+            : current
+        )
+      );
+      setMessage(isActive ? t.accountActivated : t.accountDeactivated);
+    } catch {
+      setError(t.accountActionFailed);
+    } finally {
+      setSavingAccountStatusId(null);
     }
   };
 
@@ -515,7 +538,7 @@ export function AdminAccountsPage({
                         : t.memberRole;
                     return (
                       <li key={account.id} className="flex items-center justify-between gap-3 py-3">
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-bold">
                             {lang === 'ar' ? linkedEmployee?.name_ar || account.displayName : linkedEmployee?.name_en || account.username}
                           </p>
@@ -523,6 +546,9 @@ export function AdminAccountsPage({
                           <p className="mt-1 text-xs opacity-60">
                             {t.linkedEmployee}: {linkedEmployeeName}
                             {linkedEmployeeRole && ` · ${linkedEmployeeRole}`}
+                          </p>
+                          <p className={`mt-1 text-xs font-bold ${account.isActive ? 'text-emerald-500' : 'text-[#EF0606]'}`}>
+                            {account.isActive ? t.accountActive : t.accountInactive}
                           </p>
                           {canManage && (
                             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -557,17 +583,31 @@ export function AdminAccountsPage({
                           )}
                         </div>
                         {canManage && (
-                          <button
-                            type="button"
-                            disabled={deletingAccountId !== null}
-                            onClick={() => setAccountToDelete(account)}
-                            aria-label={`${t.delete} ${account.username}`}
-                            className="rounded-full p-2 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50"
-                          >
-                            {deletingAccountId === account.id
-                              ? <LoaderCircle className="h-4 w-4 animate-spin" />
-                              : <Trash2 className="h-4 w-4" />}
-                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={savingAccountStatusId !== null || deletingAccountId !== null}
+                              onClick={() => updateAccountActive(account)}
+                              aria-label={`${account.isActive ? t.deactivateAccount : t.activateAccount}: ${account.username}`}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-bold disabled:opacity-50 ${account.isActive ? 'border-[#EF0606]/30 text-[#EF0606] hover:bg-[#EF0606]/10' : 'border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10'}`}
+                            >
+                              {savingAccountStatusId === account.id
+                                ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                                : <Power className="h-3.5 w-3.5" />}
+                              {account.isActive ? t.deactivateAccount : t.activateAccount}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingAccountId !== null || savingAccountStatusId !== null}
+                              onClick={() => setAccountToDelete(account)}
+                              aria-label={`${t.delete} ${account.username}`}
+                              className="rounded-full p-2 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50"
+                            >
+                              {deletingAccountId === account.id
+                                ? <LoaderCircle className="h-4 w-4 animate-spin" />
+                                : <Trash2 className="h-4 w-4" />}
+                            </button>
+                          </div>
                         )}
                       </li>
                     );

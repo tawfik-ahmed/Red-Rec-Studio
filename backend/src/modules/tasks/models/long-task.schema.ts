@@ -29,6 +29,9 @@ export class LongTask {
   @Prop({ type: Number, default: 0 })
   completed_count: number;
 
+  @Prop({ type: Number, default: 0 })
+  progress_synced_count: number;
+
   @Prop({ type: String, default: '' })
   notes: string;
 

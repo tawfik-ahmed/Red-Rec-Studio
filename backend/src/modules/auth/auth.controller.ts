@@ -16,7 +16,11 @@ import { Request, Response } from "express";
 import { AuthenticatedRequest } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { Public, Roles } from "./auth.decorators";
-import { LoginDto, UpdateUserRoleDto } from "./dto/auth.dto";
+import {
+  LoginDto,
+  UpdateUserActiveDto,
+  UpdateUserRoleDto,
+} from "./dto/auth.dto";
 import { UserRole } from "./models/user.schema";
 
 @Controller("auth")
@@ -86,6 +90,16 @@ export class AuthController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.authService.updateUserRole(id, body.role, request.user);
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Patch("users/:id/active")
+  updateUserActive(
+    @Param("id") id: string,
+    @Body() body: UpdateUserActiveDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.authService.updateUserActive(id, body.isActive, request.user);
   }
 
   private sessionCookieOptions() {

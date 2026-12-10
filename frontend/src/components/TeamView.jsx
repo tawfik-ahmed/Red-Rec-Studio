@@ -4,10 +4,8 @@ import {
   Edit3,
   Trash2,
   Wallet,
-  FileDown,
   CheckCircle2,
-  Upload,
-  X
+  FileDown
 } from 'lucide-react';
 import { formatMoney } from '../i18n';
 import { LoadingSpinner } from './LoadingSpinner';
@@ -22,18 +20,16 @@ export function TeamView({
   searchQuery,
   onOpenEmployeeModal,
   onOpenSalaryModal,
+  onExportSalaryStatement,
+  salaryPdfPendingId,
   onDeleteEmployee,
-  onExportEmployeePdf,
-  pendingPdfAction,
-  onUploadEmployeePhoto,
-  onRemoveEmployeePhoto,
   onOpenTaskModal,
   isAdmin,
   viewerEmployeeId
 }) {
   const [employeeToDelete, setEmployeeToDelete] = useState(null);
   const { pendingKey, error, run } = useApiAction();
-  const { employees = [], tasks = [] } = snapshot;
+  const { employees = [], tasks = [], longTasks = [] } = snapshot;
   const confirmEmployeeDelete = () => {
     if (!employeeToDelete) return;
     const employee = employeeToDelete;
@@ -99,10 +95,23 @@ export function TeamView({
         {filtered.map((emp) => {
           const name = lang === 'ar' ? emp.name_ar : (emp.name_en || '—');
           const empTasks = tasks.filter((tk) => Number(tk.employee_id) === Number(emp.id));
-          const doneCount = empTasks.filter((tk) => tk.status === 'delivered').length;
+          const empLongTasks = longTasks.filter(
+            (task) => Number(task.employee_id) === Number(emp.id)
+          );
+          const doneCount =
+            empTasks.filter((tk) => tk.status === 'delivered').length +
+            empLongTasks.reduce(
+              (total, task) => total + Number(task.completed_count || 0),
+              0
+            );
+          const totalTaskCount =
+            empTasks.length +
+            empLongTasks.reduce(
+              (total, task) => total + Number(task.target_count || 0),
+              0
+            );
           const deleteKey = `delete-employee-${emp.id}`;
-          const uploadPhotoKey = `upload-employee-photo-${emp.id}`;
-          const removePhotoKey = `remove-employee-photo-${emp.id}`;
+          const salaryPdfKey = `employee-salary-pdf-${emp.id}`;
           const canSeeSalary = isAdmin;
 
           const salBadge = canSeeSalary
@@ -211,7 +220,7 @@ export function TeamView({
                 <div className="mt-4">
                   <div className="mb-2 flex items-center justify-between text-xs font-bold">
                     <span>
-                      {t.assignedTasks} ({doneCount}/{empTasks.length})
+                      {t.assignedTasks} ({doneCount}/{totalTaskCount})
                     </span>
                     {isAdmin && <button
                       onClick={() => onOpenTaskModal({ employee_id: emp.id })}
@@ -220,8 +229,8 @@ export function TeamView({
                       + {t.addTask}
                     </button>}
                   </div>
-                  {empTasks.length > 0 ? (
-                    <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                  {empTasks.length + empLongTasks.length > 0 ? (
+                    <div className="h-32 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
                       {empTasks.map((tk) => (
                         <div
                           key={tk.id}
@@ -245,6 +254,40 @@ export function TeamView({
                           </span>
                         </div>
                       ))}
+                      {empLongTasks.map((task) => {
+                        const completed = Number(task.completed_count || 0);
+                        const target = Number(task.target_count || 0);
+                        const status = completed >= target
+                          ? t.goalCompletedStatus
+                          : completed > 0
+                            ? t.goalInProgress
+                            : t.goalNotStarted;
+                        const clientName = lang === 'ar'
+                          ? task.client_name_ar || task.client_name_en || '—'
+                          : task.client_name_en || '—';
+                        return (
+                          <div
+                            key={`long-${task.id}`}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#D3CCC7]/15 px-3 py-1.5 text-xs"
+                          >
+                            <span className="min-w-0 truncate font-medium">
+                              {task.title}{' '}
+                              <span className="opacity-55">
+                                ({clientName} · {completed}/{target})
+                              </span>
+                            </span>
+                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              completed >= target
+                                ? 'bg-emerald-500/15 text-emerald-500'
+                                : completed > 0
+                                  ? 'bg-amber-500/15 text-amber-500'
+                                  : 'bg-[#EF0606]/12 text-[#EF0606]'
+                            }`}>
+                              {status}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="rounded-xl border border-dashed border-[#D3CCC7]/20 px-3 py-2 text-center text-[11px] opacity-55">
@@ -263,50 +306,19 @@ export function TeamView({
                   <Wallet className="h-3.5 w-3.5" />
                   <span>{t.editSalary}</span>
                 </button>}
-                {(isAdmin || canSeeSalary) && emp.net_salary !== undefined && <button
-                  onClick={() => onExportEmployeePdf(emp)}
-                  disabled={pendingPdfAction !== null}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D3CCC7]/25 px-3.5 py-1.5 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 cursor-pointer"
+                {isAdmin && <button
+                  type="button"
+                  disabled={Boolean(salaryPdfPendingId)}
+                  onClick={() => onExportSalaryStatement(emp)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D3CCC7]/25 px-3 py-1.5 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 cursor-pointer"
                 >
-                  {pendingPdfAction === `employee-pdf-${emp.id}` ? (
-                    <LoadingSpinner className="text-[#EF0606]" />
+                  {salaryPdfPendingId === salaryPdfKey ? (
+                    <LoadingSpinner />
                   ) : (
                     <FileDown className="h-3.5 w-3.5 text-[#EF0606]" />
                   )}
-                  <span>{t.salarySlipPdf}</span>
+                  <span>{t.salaryStatementPdf}</span>
                 </button>}
-                {isAdmin && <button
-                  type="button"
-                  disabled={pendingKey !== null}
-                  onClick={() =>
-                    run(uploadPhotoKey, () => onUploadEmployeePhoto(emp.id))
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D3CCC7]/25 px-3 py-1.5 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 cursor-pointer"
-                >
-                  {pendingKey === uploadPhotoKey ? (
-                    <LoadingSpinner />
-                  ) : (
-                    <Upload className="h-3.5 w-3.5 text-[#EF0606]" />
-                  )}
-                  <span>{emp.photo_url ? t.changePhoto : t.uploadPhoto}</span>
-                </button>}
-                {isAdmin && emp.photo_url && (
-                  <button
-                    type="button"
-                    disabled={pendingKey !== null}
-                    onClick={() =>
-                      run(removePhotoKey, () => onRemoveEmployeePhoto(emp.id))
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D3CCC7]/25 px-3 py-1.5 text-xs font-bold text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-60 cursor-pointer"
-                  >
-                    {pendingKey === removePhotoKey ? (
-                      <LoadingSpinner />
-                    ) : (
-                      <X className="h-3.5 w-3.5" />
-                    )}
-                    <span>{t.removePhoto}</span>
-                  </button>
-                )}
               </div>
             </div>
           );

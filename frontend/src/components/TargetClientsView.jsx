@@ -99,9 +99,7 @@ export function TargetClientsView({
         onNotify(t.invalidEgyptianPhone);
         return;
       }
-      setError(
-        submitError?.status === 503 ? t.translationFailed : t.targetSubmitFailed
-      );
+      setError(t.targetSubmitFailed);
     } finally {
       setSubmitting(false);
     }
@@ -372,14 +370,15 @@ export function TargetClientsView({
           onDeletePendingPhoto={(url) => window.redrecAPI.deletePendingPhoto('clients', url)}
           onSave={async (payload) => {
             try {
-              await window.redrecAPI.approveTargetClient(approvalTarget.id, payload, month);
+              await window.redrecAPI.approveTargetClient(
+                approvalTarget.id,
+                payload,
+                month,
+              );
             } catch (reviewError) {
               if (isInvalidEgyptianPhoneError(reviewError) && payload.phone?.trim()) {
                 onNotify(t.invalidEgyptianPhone);
                 return;
-              }
-              if (reviewError?.status === 503) {
-                throw new Error(t.translationFailed);
               }
               if (reviewError?.status === 409 && reviewError.message?.toLowerCase().includes('phone')) {
                 throw new Error(t.targetDuplicatePhone);

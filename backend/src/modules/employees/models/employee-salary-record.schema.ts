@@ -3,6 +3,21 @@ import { HydratedDocument } from 'mongoose';
 
 export type EmployeeSalaryRecordDocument = HydratedDocument<EmployeeSalaryRecord>;
 
+@Schema({ _id: false })
+export class EmployeeSalaryInstallment {
+  @Prop({ type: Number, required: true })
+  amount: number;
+
+  @Prop({ type: String, required: true })
+  date: string;
+
+  @Prop({ type: String, default: '' })
+  notes: string;
+}
+
+const EmployeeSalaryInstallmentSchema =
+  SchemaFactory.createForClass(EmployeeSalaryInstallment);
+
 @Schema({ collection: 'employee_salary_records' })
 export class EmployeeSalaryRecord {
   @Prop({ type: Number, required: true, unique: true, index: true })
@@ -28,6 +43,9 @@ export class EmployeeSalaryRecord {
 
   @Prop({ type: String, default: '' })
   paid_date: string;
+
+  @Prop({ type: [EmployeeSalaryInstallmentSchema], default: [] })
+  payments: EmployeeSalaryInstallment[];
 
   @Prop({ type: String, default: '' })
   notes: string;

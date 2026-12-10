@@ -45,7 +45,7 @@ function TaskList({ tasks, t, lang, emptyLabel }) {
             </p>
           </div>
           <span className="shrink-0 rounded-full bg-black/5 px-3 py-1 text-xs font-bold dark:bg-white/5">
-            {t[task.status] || task.status}
+            {task.progress_label || t[task.status] || task.status}
           </span>
         </li>
       ))}
@@ -57,18 +57,22 @@ export function ProfileView({
   user,
   employee,
   tasks = [],
+  longTasks = [],
   month,
   t,
   lang,
   onUploadPhoto,
   onRemovePhoto,
-  onExportPdf,
-  pendingPdfAction,
   onUpdatePhone,
+  onExportSalaryStatement,
+  salaryPdfPending = false,
   onLogout
 }) {
   const { pendingKey, error, run } = useApiAction();
-  const canSeeSalary = user.role === 'admin' || user.role === 'owner';
+  const canSeeSalary =
+    Boolean(employee) &&
+    ((user.role === 'admin' || user.role === 'owner') ||
+      String(user.employee?.id) === String(employee.id));
   const [phoneDraft, setPhoneDraft] = useState(employee?.phone || '');
   const [editingPhone, setEditingPhone] = useState(false);
   const name = employee
@@ -79,7 +83,25 @@ export function ProfileView({
       ? user.displayName
       : user.username;
   const employeeTasks = employee
-    ? tasks.filter((task) => Number(task.employee_id) === Number(employee.id))
+    ? [
+        ...tasks.filter((task) => Number(task.employee_id) === Number(employee.id)),
+        ...longTasks
+          .filter((task) => Number(task.employee_id) === Number(employee.id))
+          .map((task) => {
+            const completed = Number(task.completed_count || 0);
+            const target = Number(task.target_count || 0);
+            return {
+              ...task,
+              id: `long-${task.id}`,
+              status: completed >= target
+                ? 'delivered'
+                : completed > 0
+                  ? 'in_progress'
+                  : 'todo',
+              progress_label: `${completed}/${target}`,
+            };
+          }),
+      ]
     : [];
   const completedTasks = employeeTasks.filter((task) => task.status === 'delivered');
   const incompleteTasks = employeeTasks.filter((task) => task.status !== 'delivered');
@@ -131,17 +153,6 @@ export function ProfileView({
             >
               {pendingKey === 'profile-photo-remove' ? <LoadingSpinner /> : <X className="h-4 w-4" />}
               {t.removePhoto}
-            </button>
-          )}
-          {employee && canSeeSalary && (
-            <button
-              type="button"
-              disabled={pendingPdfAction !== null}
-              onClick={() => onExportPdf(employee, employeeTasks)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-4 py-2.5 text-sm font-extrabold text-white disabled:opacity-60"
-            >
-              {pendingPdfAction === `employee-pdf-${employee.id}` ? <LoadingSpinner /> : <FileDown className="h-4 w-4" />}
-              {t.salarySlipPdf}
             </button>
           )}
           <button
@@ -261,12 +272,27 @@ export function ProfileView({
               )}
 
               {canSeeSalary && <section className="bento-card p-5 sm:p-6">
-              <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-black">{t.mySalary}</h2>
                   <p className="mt-1 text-xs opacity-60">{formatMonthLabel(month, lang)}</p>
                 </div>
-                <Wallet className="h-5 w-5 text-[#EF0606]" />
+                <div className="flex items-center gap-2">
+                  {onExportSalaryStatement && (
+                    <button
+                      type="button"
+                      disabled={salaryPdfPending}
+                      onClick={onExportSalaryStatement}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[#D3CCC7]/25 px-3 py-2 text-xs font-bold hover:border-[#EF0606] disabled:opacity-60"
+                    >
+                      {salaryPdfPending
+                        ? <LoadingSpinner />
+                        : <FileDown className="h-4 w-4 text-[#EF0606]" />}
+                      {t.salaryStatementPdf}
+                    </button>
+                  )}
+                  <Wallet className="h-5 w-5 text-[#EF0606]" />
+                </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <SalaryCard label={t.baseSalary} value={employee.base_salary} t={t} />
@@ -279,31 +305,30 @@ export function ProfileView({
               </section>}
             </div>
 
-            <section dir={lang === 'ar' ? 'rtl' : 'ltr'} className="bento-card space-y-5 p-5 sm:p-6">
+            <section
+              dir={lang === 'ar' ? 'rtl' : 'ltr'}
+              className="bento-card flex h-[70vh] min-h-[360px] max-h-[720px] min-w-0 flex-col gap-5 overflow-hidden p-5 sm:p-6"
+            >
               <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-[#EF0606]" />
-              <h2 className="text-lg font-black">{t.myTasks}</h2>
-              <span className="text-xs opacity-60">({employeeTasks.length})</span>
+                <CheckCircle2 className="h-5 w-5 text-[#EF0606]" />
+                <h2 className="text-lg font-black">{t.myTasks}</h2>
+                <span className="text-xs opacity-60">({employeeTasks.length})</span>
               </div>
-              <div className="space-y-5">
-              <div className="space-y-3">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-emerald-500">
-                  <CheckCircle2 className="h-4 w-4" />{t.completedTasks}
-                  <span className="opacity-70">({completedTasks.length})</span>
-                </h3>
-                <div className="h-[24rem] max-h-[55vh] overflow-y-auto overscroll-contain pe-1">
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pe-1">
+                <div className="space-y-3">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-emerald-500">
+                    <CheckCircle2 className="h-4 w-4" />{t.completedTasks}
+                    <span className="opacity-70">({completedTasks.length})</span>
+                  </h3>
                   <TaskList tasks={completedTasks} t={t} lang={lang} emptyLabel={t.noProfileTasks} />
                 </div>
-              </div>
-              <div className="space-y-3">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-amber-500">
-                  <Clock3 className="h-4 w-4" />{t.incompleteTasks}
-                  <span className="opacity-70">({incompleteTasks.length})</span>
-                </h3>
-                <div className="h-[24rem] max-h-[55vh] overflow-y-auto overscroll-contain pe-1">
+                <div className="space-y-3">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-amber-500">
+                    <Clock3 className="h-4 w-4" />{t.incompleteTasks}
+                    <span className="opacity-70">({incompleteTasks.length})</span>
+                  </h3>
                   <TaskList tasks={incompleteTasks} t={t} lang={lang} emptyLabel={t.noProfileTasks} />
                 </div>
-              </div>
               </div>
             </section>
           </div>

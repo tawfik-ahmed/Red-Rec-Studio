@@ -25,6 +25,7 @@ export interface PublicUser {
   username: string;
   displayName: string;
   role: UserRole;
+  isActive: boolean;
   employee: { mongoId: string; id: number; photo_url?: string } | null;
   createdAt: Date;
 }
@@ -84,6 +85,9 @@ export class AuthService {
     ) {
       throw new UnauthorizedException("Invalid username or password.");
     }
+    if (!user.isActive) {
+      throw new UnauthorizedException("Invalid username or password.");
+    }
 
     return {
       accessToken: this.createToken(String(user._id)),
@@ -127,7 +131,7 @@ export class AuthService {
       .findById(payload.sub)
       .populate("employee", "id photo_url")
       .exec();
-    return user ? this.toPublicUser(user) : null;
+    return user?.isActive ? this.toPublicUser(user) : null;
   }
 
   async listUsers(): Promise<PublicUser[]> {
@@ -272,12 +276,47 @@ export class AuthService {
     return this.toPublicUser(target);
   }
 
+  async updateUserActive(
+    id: string,
+    isActive: boolean,
+    currentUser: PublicUser,
+  ): Promise<PublicUser> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException("User not found.");
+    }
+    if (id === currentUser.id) {
+      throw new ForbiddenException("You cannot deactivate your own account.");
+    }
+
+    const target = await this.userModel.findById(id).exec();
+    if (!target) throw new NotFoundException("User not found.");
+    if (target.role === UserRole.OWNER) {
+      throw new ForbiddenException("Owner accounts cannot be deactivated.");
+    }
+    if (
+      currentUser.role === UserRole.ADMIN &&
+      target.role !== UserRole.MEMBER
+    ) {
+      throw new ForbiddenException("Admins can only manage member accounts.");
+    }
+
+    target.isActive = isActive;
+    await target.save();
+    await target.populate("employee", "id");
+    return this.toPublicUser(target);
+  }
+
   private async transferOwnership(id: string): Promise<PublicUser> {
     const session = await this.userModel.db.startSession();
     try {
       await session.withTransaction(async () => {
         const target = await this.userModel.findById(id).session(session).exec();
         if (!target) throw new NotFoundException("User not found.");
+        if (!target.isActive) {
+          throw new ForbiddenException(
+            "An inactive account cannot become the owner.",
+          );
+        }
 
         await this.userModel.updateMany(
           { role: UserRole.OWNER },
@@ -349,6 +388,7 @@ export class AuthService {
       username: user.username,
       displayName: user.displayName,
       role: user.role,
+      isActive: user.isActive,
       employee,
       createdAt: user.createdAt,
     };

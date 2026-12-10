@@ -9,7 +9,7 @@ The app is split into a React/Vite frontend in `frontend/` and a NestJS/MongoDB 
    npm install --prefix backend
    npm install --prefix frontend
    ```
-2. Create `backend/.env` and set `MONGODB_URI` to your MongoDB connection string. The backend uses `redrec_system` by default; set `MONGODB_DB` to override it. To upload client or employee photos, also set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. For automatic English-to-Arabic translation of categories and employee responsibilities, add a DeepL API Free key as `DEEPL_AUTH_KEY`; the entered text is sent to DeepL from the backend.
+2. Create `backend/.env` and set `MONGODB_URI` to your MongoDB connection string. The backend uses `redrec_system` by default; set `MONGODB_DB` to override it. To upload client or employee photos, also set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
 3. Configure authentication in `backend/.env`:
    ```env
    AUTH_TOKEN_SECRET=<a random secret of at least 32 characters>
@@ -21,7 +21,7 @@ The app is split into a React/Vite frontend in `frontend/` and a NestJS/MongoDB 
    npm run frontend
    npm run both
    ```
-   Use `backend` or `frontend` to run a single app; `both` starts the API and frontend together. The frontend runs at `http://localhost:5173`.
+   Use `backend` or `frontend` to run a single app; `both` starts the API, waits for it to respond, and then starts the frontend. The frontend runs at `http://localhost:5173`.
 
 To build for production, run `npm --prefix frontend run build` and `npm --prefix backend run build`, then start the API with `npm --prefix backend run start:prod`. It serves the app and API from `http://localhost:3001`.
 

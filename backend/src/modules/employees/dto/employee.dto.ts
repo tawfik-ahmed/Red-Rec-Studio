@@ -1,5 +1,7 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
   IsBoolean,
   IsNumber,
@@ -10,6 +12,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { UserRole } from '../../auth/models/user.schema';
 
@@ -167,10 +170,33 @@ export class UpdateSalaryDto {
   paid_date?: string;
 
   @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => SalaryInstallmentDto)
+  payments?: SalaryInstallmentDto[];
+
+  @IsOptional()
   @IsString()
   notes?: string;
 
   @IsOptional()
   @IsBoolean()
   sync_base?: boolean;
+}
+
+export class SalaryInstallmentDto {
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.01)
+  amount: number;
+
+  @IsString()
+  @Matches(/^$|^\d{4}-\d{2}-\d{2}$/)
+  date: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
 }

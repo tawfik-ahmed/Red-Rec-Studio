@@ -90,10 +90,29 @@ export function TasksView({
       !(task.client_name_ar || '').toLowerCase().includes(q) &&
       !(task.client_name_en || '').toLowerCase().includes(q) &&
       !(task.employee_name_ar || '').toLowerCase().includes(q) &&
-      !(task.employee_name_en || '').toLowerCase().includes(q)
+      !(task.employee_name_en || '').toLowerCase().includes(q) &&
+      !(t[task.category] || task.category || '').toLowerCase().includes(q)
     ) return false;
     return true;
   });
+  const filteredMonthlyTasks = filteredLongTasks.filter((task) => {
+    if (clientFilter !== 'all' && String(task.client_id) !== clientFilter) return false;
+    if (empFilter !== 'all' && String(task.employee_id) !== empFilter) return false;
+    if (catFilter !== 'all' && task.category !== catFilter) return false;
+    return true;
+  });
+  const displayedTasks = [
+    ...filtered.map((task) => ({ ...task, taskType: 'daily' })),
+    ...filteredMonthlyTasks.map((task) => ({
+      ...task,
+      taskType: 'monthly',
+      status: Number(task.completed_count || 0) >= Number(task.target_count || 0)
+        ? 'delivered'
+        : Number(task.completed_count || 0) > 0
+          ? 'in_progress'
+          : 'todo',
+    })),
+  ];
   const filteredRedRecMonthlyTasks = redRecMonthlyTasks.filter((task) =>
     !q ||
     (task.title || '').toLowerCase().includes(q) ||
@@ -133,7 +152,7 @@ export function TasksView({
         <div>
           <h1 className="text-lg font-black">
             {taskType === 'daily'
-              ? t.shortTasksTab
+              ? t.allTasksTab
               : taskType === 'long'
                 ? t.longTasksTab
                 : t.redRecMonthlyTasks}
@@ -147,7 +166,7 @@ export function TasksView({
             onClick={() => setTaskType('daily')}
             className={`rounded-full px-3 py-1.5 text-xs font-bold ${taskType === 'daily' ? 'bg-[#EF0606] text-white' : 'opacity-70'}`}
           >
-            {t.shortTasksTab}
+            {t.allTasksTab}
           </button>
           <button
             type="button"
@@ -413,7 +432,7 @@ export function TasksView({
       {viewMode === 'kanban' ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {STATUSES.map((st) => {
-            const colTasks = filtered.filter((tk) => tk.status === st);
+            const colTasks = displayedTasks.filter((tk) => tk.status === st);
             return (
               <div key={st} className="bento-card flex h-[70vh] min-h-[24rem] max-h-[42rem] flex-col p-4">
                 <div className="mb-3 flex items-center justify-between">
@@ -438,13 +457,16 @@ export function TasksView({
 
                 <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pe-1">
                   {colTasks.map((tk) => {
+                    const isMonthlyTask = tk.taskType === 'monthly';
+                    const monthlyCompleted = Number(tk.completed_count || 0);
+                    const monthlyTarget = Number(tk.target_count || 0);
                     const Icon = CATEGORY_ICON[tk.category] || Layers;
                     const clientName = lang === 'ar' ? tk.client_name_ar : tk.client_name_en || '—';
                     const empName = lang === 'ar' ? tk.employee_name_ar : tk.employee_name_en || '—';
 
                     return (
                       <div
-                        key={tk.id}
+                        key={`${tk.taskType}-${tk.id}`}
                         className="rounded-2xl border border-[#D3CCC7]/20 bg-black/[0.03] p-3.5 transition hover:border-[#EF0606]/45 dark:bg-white/[0.03]"
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -452,20 +474,31 @@ export function TasksView({
                             <Icon className="h-3 w-3" />
                             {t[tk.category] || tk.category}
                           </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              tk.priority === 'high'
-                                ? 'priority-high text-white'
-                                : tk.priority === 'medium'
-                                ? 'bg-amber-500/20 text-amber-500'
-                                : 'bg-black/10 dark:bg-white/10 opacity-75'
-                            }`}
-                          >
-                            {t[tk.priority] || tk.priority}
-                          </span>
+                          {isMonthlyTask ? (
+                            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                              {t.monthlyTaskLabel}
+                            </span>
+                          ) : (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                tk.priority === 'high'
+                                  ? 'priority-high text-white'
+                                  : tk.priority === 'medium'
+                                  ? 'bg-amber-500/20 text-amber-500'
+                                  : 'bg-black/10 dark:bg-white/10 opacity-75'
+                              }`}
+                            >
+                              {t[tk.priority] || tk.priority}
+                            </span>
+                          )}
                         </div>
 
                         <h4 className="mt-2.5 text-sm font-bold leading-snug">{tk.title}</h4>
+                        {isMonthlyTask && (
+                          <p className="mt-1 text-xs font-semibold opacity-70">
+                            {t.goalProgress}: {monthlyCompleted} / {monthlyTarget}
+                          </p>
+                        )}
                         {clientName && (
                           <div className="mt-1 text-xs opacity-70">{clientName}</div>
                         )}
@@ -478,12 +511,16 @@ export function TasksView({
                             />
                             {empName || '—'}
                           </span>
-                          {tk.due_date && <span className="num-tabular opacity-60">{tk.due_date}</span>}
+                          {(tk.due_date || (isMonthlyTask && tk.month)) && (
+                            <span className="num-tabular opacity-60">
+                              {isMonthlyTask ? tk.month : tk.due_date}
+                            </span>
+                          )}
                         </div>
 
                         <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#D3CCC7]/15 pt-2.5">
                           <div className="flex items-center gap-1.5">
-                            {isAdmin ? <select
+                            {isAdmin && !isMonthlyTask ? <select
                               value={tk.status}
                               disabled={pendingKey !== null}
                               onChange={(e) => updateStatus(tk, e.target.value)}
@@ -495,12 +532,16 @@ export function TasksView({
                                 </option>
                               ))}
                             </select> : <span className="text-[11px] font-bold">{t[tk.status]}</span>}
-                            {pendingKey === statusKey(tk.id) && <LoadingSpinner />}
+                            {!isMonthlyTask && pendingKey === statusKey(tk.id) && <LoadingSpinner />}
                           </div>
 
                           {isAdmin && <div className="flex items-center gap-1">
                             <button
-                              onClick={() => onOpenTaskModal(tk)}
+                              onClick={() =>
+                                isMonthlyTask
+                                  ? onOpenLongTaskModal(tk)
+                                  : onOpenTaskModal(tk)
+                              }
                               className="rounded-lg p-1 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
@@ -508,10 +549,17 @@ export function TasksView({
                             <button
                               type="button"
                               disabled={pendingKey !== null}
-                              onClick={() => setDeleteRequest({ id: tk.id, type: 'daily' })}
+                              onClick={() =>
+                                setDeleteRequest({
+                                  id: tk.id,
+                                  type: isMonthlyTask ? 'long' : 'daily',
+                                })
+                              }
                               className="rounded-lg p-1 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50 cursor-pointer"
                             >
-                              {pendingKey === deleteKey(tk.id) ? (
+                              {pendingKey === (isMonthlyTask
+                                ? `long-task-delete-${tk.id}`
+                                : deleteKey(tk.id)) ? (
                                 <LoadingSpinner />
                               ) : (
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -530,8 +578,8 @@ export function TasksView({
       ) : (
         <div className="bento-card max-h-[70vh] overflow-auto p-4">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 z-10 bg-[#EFEEE8] dark:bg-[#171717]">
-              <tr className="border-b border-[#D3CCC7]/20 text-xs opacity-70">
+            <thead className="sticky top-0 z-10 bg-[#EF0606] text-white">
+              <tr className="border-b border-white/20 text-xs font-bold">
                 <th className="p-3 text-start">{t.taskTitle}</th>
                 <th className="p-3 text-start">{t.client}</th>
                 <th className="p-3 text-start">{t.employee}</th>
@@ -542,49 +590,100 @@ export function TasksView({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((tk) => (
-                <tr key={tk.id} className="border-b border-[#D3CCC7]/10 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]">
-                  <td className="p-3 font-bold">{tk.title}</td>
-                  <td className="p-3 text-xs">{lang === 'ar' ? tk.client_name_ar : tk.client_name_en || '—'}</td>
-                  <td className="p-3 text-xs">{lang === 'ar' ? tk.employee_name_ar : tk.employee_name_en || '—'}</td>
-                  <td className="p-3 text-xs font-semibold text-[#EF0606]">{t[tk.category]}</td>
-                  <td className="p-3 num-tabular text-xs opacity-70">{tk.due_date || '—'}</td>
-                  <td className="p-3">
-                    <div className="flex items-center gap-1.5">
-                      {isAdmin ? <select
-                        value={tk.status}
-                        disabled={pendingKey !== null}
-                        onChange={(e) => updateStatus(tk, e.target.value)}
-                        className="rounded-lg border border-[#D3CCC7]/20 bg-transparent px-2 py-1 text-xs font-bold disabled:opacity-60"
-                      >
-                        {STATUSES.map((opt) => (
-                          <option key={opt} value={opt} className="bg-black text-white">{t[opt]}</option>
-                        ))}
-                      </select> : <span className="text-xs font-bold">{t[tk.status]}</span>}
-                      {pendingKey === statusKey(tk.id) && <LoadingSpinner />}
-                    </div>
-                  </td>
-                  <td className="p-3 text-end">
-                    {isAdmin && <div className="inline-flex gap-1">
-                      <button onClick={() => onOpenTaskModal(tk)} className="rounded-lg p-1.5 hover:bg-white/10 cursor-pointer">
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pendingKey !== null}
-                        onClick={() => setDeleteRequest({ id: tk.id, type: 'daily' })}
-                        className="rounded-lg p-1.5 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50 cursor-pointer"
-                      >
-                        {pendingKey === deleteKey(tk.id) ? (
-                          <LoadingSpinner />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                    </div>}
+              {displayedTasks.map((tk) => {
+                const isMonthlyTask = tk.taskType === 'monthly';
+                const completed = Number(tk.completed_count || 0);
+                const target = Number(tk.target_count || 0);
+                return (
+                  <tr
+                    key={`${tk.taskType}-${tk.id}`}
+                    className="border-b border-[#D3CCC7]/10 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
+                  >
+                    <td className="p-3 font-bold">
+                      <span>{tk.title}</span>
+                      {isMonthlyTask && (
+                        <span className="ms-2 inline-flex rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                          {t.monthlyTaskLabel}
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-3 text-xs">
+                      {lang === 'ar'
+                        ? tk.client_name_ar || tk.client_name_en || '—'
+                        : tk.client_name_en || '—'}
+                    </td>
+                    <td className="p-3 text-xs">
+                      {lang === 'ar'
+                        ? tk.employee_name_ar || tk.employee_name_en || '—'
+                        : tk.employee_name_en || '—'}
+                    </td>
+                    <td className="p-3 text-xs font-semibold text-[#EF0606]">
+                      {t[tk.category] || tk.category}
+                    </td>
+                    <td className="p-3 num-tabular text-xs opacity-70">
+                      {isMonthlyTask ? tk.month : tk.due_date || '—'}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center gap-1.5">
+                        {isMonthlyTask
+                          ? <span className="text-xs font-bold">{t[tk.status]} · {completed}/{target}</span>
+                          : isAdmin ? <select
+                              value={tk.status}
+                              disabled={pendingKey !== null}
+                              onChange={(e) => updateStatus(tk, e.target.value)}
+                              className="rounded-lg border border-[#D3CCC7]/20 bg-transparent px-2 py-1 text-xs font-bold disabled:opacity-60"
+                            >
+                              {STATUSES.map((opt) => (
+                                <option key={opt} value={opt} className="bg-black text-white">{t[opt]}</option>
+                              ))}
+                            </select>
+                            : <span className="text-xs font-bold">{t[tk.status]}</span>}
+                        {!isMonthlyTask && pendingKey === statusKey(tk.id) && <LoadingSpinner />}
+                      </div>
+                    </td>
+                    <td className="p-3 text-end">
+                      {isAdmin && <div className="inline-flex gap-1">
+                        <button
+                          onClick={() =>
+                            isMonthlyTask
+                              ? onOpenLongTaskModal(tk)
+                              : onOpenTaskModal(tk)
+                          }
+                          className="rounded-lg p-1.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pendingKey !== null}
+                          onClick={() =>
+                            setDeleteRequest({
+                              id: tk.id,
+                              type: isMonthlyTask ? 'long' : 'daily',
+                            })
+                          }
+                          className="rounded-lg p-1.5 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50 cursor-pointer"
+                        >
+                          {pendingKey === (isMonthlyTask
+                            ? `long-task-delete-${tk.id}`
+                            : deleteKey(tk.id)) ? (
+                            <LoadingSpinner />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {displayedTasks.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-sm opacity-60">
+                    {t.noTasksForMonth}
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

@@ -13,7 +13,6 @@ import { SaveClientDto } from '../clients/dto/client.dto';
 import { PublicUser } from '../auth/auth.service';
 import { hasAdminAccess } from '../auth/models/user.schema';
 import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
-import { TranslationService } from '../common/translation.service';
 import { Employee, EmployeeDocument } from '../employees/models/employee.schema';
 import { CreateTargetClientDto } from './dto/target-client.dto';
 import {
@@ -31,7 +30,6 @@ export class TargetClientsService {
     private readonly employeeModel: Model<EmployeeDocument>,
     private readonly counterService: CounterService,
     private readonly clientsService: ClientsService,
-    private readonly translationService: TranslationService,
   ) {}
 
   findForUser(user: PublicUser) {
@@ -59,11 +57,7 @@ export class TargetClientsService {
       (!payload.category_ar && !legacyCategoryIsArabic ? legacyCategory : '');
     const categoryArabic =
       payload.category_ar?.trim() ||
-      (categoryEnglish
-        ? await this.translationService.englishToArabic(categoryEnglish)
-        : legacyCategoryIsArabic
-          ? legacyCategory
-          : '');
+      (!categoryEnglish && legacyCategoryIsArabic ? legacyCategory : '');
     const id = await this.counterService.nextId('target_clients');
     const targetClient = await this.targetClientModel.create({
       id,

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "both": "concurrently --kill-others --names backend,frontend \"npm --prefix ../backend run start:dev\" \"npm run dev\"",
+    "both": "concurrently --kill-others --names backend,frontend \"npm --prefix ../backend run start:dev\" \"node scripts/wait-for-backend.mjs && npm run dev\"",
     "dev": "vite --config vite.config.mjs --port 5173 --strictPort",
     "build": "vite build --config vite.config.mjs",
     "preview": "vite preview --config vite.config.mjs"

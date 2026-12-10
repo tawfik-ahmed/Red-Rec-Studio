@@ -24,7 +24,6 @@ import { Employee, EmployeeDocument } from './models/employee.schema';
 import { CloudinaryService } from '../uploads/cloudinary.service';
 import { AuthService, PublicUser } from '../auth/auth.service';
 import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
-import { TranslationService } from '../common/translation.service';
 import { MAX_IMAGE_FILE_SIZE_BYTES } from '../uploads/photo.constants';
 
 const ALLOWED_EMPLOYEE_IMAGE_TYPES = new Set([
@@ -49,7 +48,6 @@ export class EmployeesService {
     private readonly counterService: CounterService,
     private readonly cloudinaryService: CloudinaryService,
     private readonly authService: AuthService,
-    private readonly translationService: TranslationService,
   ) {}
 
   async ensureEmployeeMonth(
@@ -79,6 +77,7 @@ export class EmployeesService {
         deduction: 0,
         paid_amount: 0,
         paid_date: '',
+        payments: [],
         notes: '',
       });
     } catch (error: any) {
@@ -123,11 +122,9 @@ export class EmployeesService {
         : '');
     const responsibilitiesArabic =
       payload.responsibilities_ar?.trim() ||
-      (responsibilitiesEnglish
-        ? await this.translationService.englishToArabic(responsibilitiesEnglish)
-        : legacyResponsibilitiesIsArabic
-          ? legacyResponsibilities
-          : '');
+      (!responsibilitiesEnglish && legacyResponsibilitiesIsArabic
+        ? legacyResponsibilities
+        : '');
     const data = {
       name_ar: payload.name_ar,
       name_en: payload.name_en || '',
@@ -295,6 +292,14 @@ export class EmployeesService {
     const month = payload.month || getCurrentMonthKey();
     const employeeId = Number(payload.employee_id);
     await this.ensureEmployeeMonth(employeeId, month);
+    const payments = payload.payments?.map((payment) => ({
+      amount: Number(payment.amount),
+      date: payment.date,
+      notes: payment.notes?.trim() || '',
+    }));
+    const paidDate = payments
+      ? payments.map((payment) => payment.date).sort().pop() || ''
+      : payload.paid_date || '';
     await this.salaryModel.updateOne(
       { employee_id: employeeId, month },
       {
@@ -302,8 +307,11 @@ export class EmployeesService {
           base_salary: Number(payload.base_salary || 0),
           bonus: Number(payload.bonus || 0),
           deduction: Number(payload.deduction || 0),
-          paid_amount: Number(payload.paid_amount || 0),
-          paid_date: payload.paid_date || '',
+          paid_amount: payments
+            ? payments.reduce((total, payment) => total + payment.amount, 0)
+            : Number(payload.paid_amount || 0),
+          paid_date: paidDate,
+          ...(payments !== undefined ? { payments } : {}),
           notes: payload.notes || '',
         },
       },

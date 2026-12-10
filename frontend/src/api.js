@@ -203,6 +203,8 @@ async function exportPdf({ html, defaultFilename }) {
     frameDocument.close();
     await frameDocument.fonts.ready;
     await Promise.all(Array.from(frameDocument.images, (image) => image.decode()));
+    const statement = frameDocument.getElementById('statement');
+    if (!statement) throw new Error('Unable to find the client statement content.');
 
     const pdfBlob = await html2pdf()
       .set({
@@ -216,7 +218,7 @@ async function exportPdf({ html, defaultFilename }) {
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         pagebreak: { mode: ['css', 'legacy'] }
       })
-      .from(frameDocument.body)
+      .from(statement)
       .outputPdf('blob');
 
     const downloadUrl = URL.createObjectURL(pdfBlob);
@@ -272,6 +274,11 @@ export const redrecAPI = {
     request(
       `/auth/users/${encodeURIComponent(id)}/role`,
       jsonOptions('PATCH', { role })
+    ),
+  updateUserActive: (id, isActive) =>
+    request(
+      `/auth/users/${encodeURIComponent(id)}/active`,
+      jsonOptions('PATCH', { isActive })
     ),
   getSnapshot: (month) =>
     request(`/snapshot${month ? `?month=${encodeURIComponent(month)}` : ''}`),

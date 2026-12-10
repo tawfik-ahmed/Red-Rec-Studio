@@ -73,10 +73,19 @@ export function ClientsView({
   }, [month]);
 
   const changeProgressDraft = (clientId, field, value) => {
+    const client = clients.find((item) => String(item.id) === String(clientId));
+    const deliverable = DELIVERABLES.find((item) => item.done === field);
+    const target = deliverable
+      ? Math.max(0, Number(client?.[deliverable.pkg] || 0))
+      : Number.POSITIVE_INFINITY;
+    const boundedValue = Math.min(
+      target,
+      Math.max(0, Number(value) || 0)
+    );
     setProgressSaveError('');
     setProgressDrafts((drafts) => ({
       ...drafts,
-      [clientId]: { ...drafts[clientId], [field]: value }
+      [clientId]: { ...drafts[clientId], [field]: boundedValue }
     }));
   };
 
@@ -171,10 +180,20 @@ export function ClientsView({
           const progressChanges = Object.entries(draft).filter(
             ([field, value]) => Number(value) !== Number(c[field] || 0)
           );
-          const totalTarget =
-            c.pkg_videos + c.pkg_shooting + c.pkg_content + c.pkg_designs + c.pkg_stories + c.pkg_posts;
+          const totalTarget = DELIVERABLES.reduce(
+            (total, deliverable) =>
+              total + Math.max(0, Number(c[deliverable.pkg] || 0)),
+            0
+          );
           const totalDone = DELIVERABLES.reduce(
-            (total, deliverable) => total + progressValue(deliverable.done),
+            (total, deliverable) => {
+              const target = Math.max(0, Number(c[deliverable.pkg] || 0));
+              const done = Math.min(
+                target,
+                Math.max(0, progressValue(deliverable.done))
+              );
+              return total + done;
+            },
             0
           );
           const overallPct = totalTarget > 0 ? Math.min(100, Math.round((totalDone / totalTarget) * 100)) : 0;
@@ -309,8 +328,11 @@ export function ClientsView({
               <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {DELIVERABLES.map((d) => {
                   const Icon = d.icon;
-                  const target = Number(c[d.pkg] || 0);
-                  const done = progressValue(d.done);
+                  const target = Math.max(0, Number(c[d.pkg] || 0));
+                  const done = Math.min(
+                    target,
+                    Math.max(0, progressValue(d.done))
+                  );
                   const pct = target > 0 ? Math.min(100, Math.round((done / target) * 100)) : done > 0 ? 100 : 0;
 
                   return (
@@ -342,18 +364,18 @@ export function ClientsView({
                       {isAdmin && <div className="mt-2 flex items-center justify-between gap-1">
                         <button
                           type="button"
-                          disabled={savingAny}
+                          disabled={savingAny || done <= 0}
                           onClick={() => changeProgressDraft(c.id, d.done, Math.max(0, done - 1))}
-                          className="flex h-6 w-7 items-center justify-center rounded-lg border border-[#D3CCC7]/20 hover:bg-black/10 disabled:opacity-50 dark:hover:bg-white/10 cursor-pointer"
+                          className="flex h-6 w-7 items-center justify-center rounded-lg border border-[#D3CCC7]/20 hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10 cursor-pointer"
                         >
                           <Minus className="h-3 w-3" />
                         </button>
                         <span className="num-tabular text-[11px] font-extrabold">{pct}%</span>
                         <button
                           type="button"
-                          disabled={savingAny}
-                          onClick={() => changeProgressDraft(c.id, d.done, done + 1)}
-                          className="flex h-6 w-7 items-center justify-center rounded-lg bg-[#EF0606]/15 text-[#EF0606] hover:bg-[#EF0606] hover:text-white disabled:opacity-50 cursor-pointer"
+                          disabled={savingAny || target <= 0 || done >= target}
+                          onClick={() => changeProgressDraft(c.id, d.done, Math.min(target, done + 1))}
+                          className="flex h-6 w-7 items-center justify-center rounded-lg bg-[#EF0606]/15 text-[#EF0606] hover:bg-[#EF0606] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                         >
                           <Plus className="h-3 w-3" />
                         </button>
