@@ -20,6 +20,7 @@ import { ProgressRing } from './ProgressRing';
 import { LoadingSpinner } from './LoadingSpinner';
 import { ConfirmDialog } from './Modals';
 import { useApiAction } from '../hooks/useApiAction';
+import { getLocalizedField } from '../utils/localizedFields';
 
 const DELIVERABLES = [
   { key: 'videos', pkg: 'pkg_videos', done: 'done_videos', icon: Video },
@@ -107,11 +108,13 @@ export function ClientsView({
       !q ||
       (c.name_ar || '').toLowerCase().includes(q) ||
       (c.name_en || '').toLowerCase().includes(q) ||
-      (c.category || '').toLowerCase().includes(q);
+      (c.category || '').toLowerCase().includes(q) ||
+      (c.category_ar || '').toLowerCase().includes(q) ||
+      (c.category_en || '').toLowerCase().includes(q);
     if (!matchesSearch) return false;
     if (filter === 'active') return c.status === 'active';
     if (filter === 'paused') return c.status === 'paused';
-    if (filter === 'balance') return Number(c.remaining_amount) > 0;
+    if (filter === 'balance' && isAdmin) return Number(c.remaining_amount) > 0;
     return true;
   });
   if (filter === 'all') {
@@ -126,7 +129,7 @@ export function ClientsView({
           {[
             { id: 'all', label: t.all },
             { id: 'active', label: t.active },
-            { id: 'balance', label: t.hasBalance },
+            ...(isAdmin ? [{ id: 'balance', label: t.hasBalance }] : []),
             { id: 'paused', label: t.paused }
           ].map((tab) => (
             <button
@@ -161,7 +164,7 @@ export function ClientsView({
       {/* Clients Bento Grid */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {filtered.map((c) => {
-          const name = lang === 'ar' ? c.name_ar : (c.name_en || c.name_ar);
+          const name = lang === 'ar' ? c.name_ar : (c.name_en || '—');
           const draft = progressDrafts[c.id] || {};
           const progressValue = (field) =>
             Number(draft[field] ?? c[field] ?? 0);
@@ -175,18 +178,24 @@ export function ClientsView({
             0
           );
           const overallPct = totalTarget > 0 ? Math.min(100, Math.round((totalDone / totalTarget) * 100)) : 0;
+          const category = getLocalizedField({
+            arabic: c.category_ar,
+            english: c.category_en,
+            legacy: c.category
+          }, lang);
           const saving = savingClientId === c.id;
           const savingAny = savingClientId !== null;
           const logoUploadKey = `logo-upload-${c.id}`;
           const logoRemoveKey = `logo-remove-${c.id}`;
           const deleteClientKey = `delete-client-${c.id}`;
 
-          const payBadge =
-            c.remaining_amount <= 0
+          const payBadge = isAdmin
+            ? c.remaining_amount <= 0
               ? { label: t.fullyPaid, cls: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30' }
               : c.paid_amount > 0
               ? { label: t.partialPaid, cls: 'bg-amber-500/15 text-amber-500 border-amber-500/30' }
-              : { label: t.unpaid, cls: 'payment-unpaid' };
+              : { label: t.unpaid, cls: 'payment-unpaid' }
+            : null;
           const clientStatusBadge = c.status === 'paused'
             ? { label: t.paused, cls: 'bg-amber-500/10 text-amber-500' }
             : { label: t.active, cls: 'bg-emerald-500/10 text-emerald-500' };
@@ -222,9 +231,11 @@ export function ClientsView({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-extrabold">{name}</h3>
-                      <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${payBadge.cls}`}>
-                        {payBadge.label}
-                      </span>
+                      {payBadge && (
+                        <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${payBadge.cls}`}>
+                          {payBadge.label}
+                        </span>
+                      )}
                       <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${clientStatusBadge.cls}`}>
                         {clientStatusBadge.label}
                       </span>
@@ -233,8 +244,8 @@ export function ClientsView({
                       dir={lang === 'ar' ? 'rtl' : 'ltr'}
                       className="mt-0.5 text-xs opacity-65"
                     >
-                      {c.category}
-                      {c.phone && <> • <bdi dir="ltr">{c.phone}</bdi></>}
+                      {category}
+                      {c.phone && <> • <bdi dir="ltr" lang="en">{c.phone}</bdi></>}
                     </div>
                     <div className="mt-1.5 flex items-center gap-2">
                       {isAdmin && <button
@@ -273,7 +284,7 @@ export function ClientsView({
               </div>
 
               {/* Financial Strip */}
-              <div className="mt-4 grid grid-cols-3 gap-2.5 rounded-2xl border border-[#D3CCC7]/15 bg-black/[0.04] p-3.5 dark:bg-white/[0.03]">
+              {isAdmin && <div className="mt-4 grid grid-cols-3 gap-2.5 rounded-2xl border border-[#D3CCC7]/15 bg-black/[0.04] p-3.5 dark:bg-white/[0.03]">
                 <div>
                   <div className="text-[11px] opacity-65">{t.monthlyFee}</div>
                   <div className="num-tabular mt-0.5 text-sm font-extrabold">
@@ -292,7 +303,7 @@ export function ClientsView({
                     {formatMoney(c.remaining_amount)} <span className="text-[10px] opacity-70">{t.egp}</span>
                   </div>
                 </div>
-              </div>
+                </div>}
 
               {/* Deliverables Quotas Grid */}
               <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -378,14 +389,14 @@ export function ClientsView({
                     <CreditCard className="h-3.5 w-3.5" />
                     <span>{t.recordPayment}</span>
                   </button>}
-                  <button
+                  {isAdmin && <button
                     onClick={() => onOpenHistoryModal(c)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#D3CCC7]/25 px-3 py-1.5 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                   >
                     <History className="h-3.5 w-3.5" />
                     <span>{t.paymentHistory} ({(c.payments || []).length})</span>
-                  </button>
-                  <button
+                  </button>}
+                  {isAdmin && <button
                     onClick={() => onExportClientPdf(c)}
                     disabled={pendingPdfAction !== null}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#D3CCC7]/25 px-3 py-1.5 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 cursor-pointer"
@@ -396,7 +407,7 @@ export function ClientsView({
                       <FileDown className="h-3.5 w-3.5 text-[#EF0606]" />
                     )}
                     <span>{t.statementPdf}</span>
-                  </button>
+                  </button>}
                 </div>
 
                 {isAdmin && <div className="flex items-center gap-1.5">

@@ -63,6 +63,16 @@ export class CreateEmployeeAccountDto {
   @IsString()
   @MaxLength(2000)
   responsibilities?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  responsibilities_ar?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  responsibilities_en?: string;
 }
 
 export class SaveEmployeeDto {
@@ -90,11 +100,22 @@ export class SaveEmployeeDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   phone?: string;
 
   @IsOptional()
   @IsString()
   responsibilities?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  responsibilities_ar?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  responsibilities_en?: string;
 
   @IsOptional()
   @IsString()

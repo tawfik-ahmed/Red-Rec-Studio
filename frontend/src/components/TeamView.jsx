@@ -13,6 +13,7 @@ import { formatMoney } from '../i18n';
 import { LoadingSpinner } from './LoadingSpinner';
 import { ConfirmDialog } from './Modals';
 import { useApiAction } from '../hooks/useApiAction';
+import { getLocalizedField } from '../utils/localizedFields';
 
 export function TeamView({
   snapshot,
@@ -59,7 +60,7 @@ export function TeamView({
     <div className="space-y-6 pb-28">
       {/* Payroll Summary Banner */}
       <div className="hero-fintech-card flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
-        {(isAdmin || viewerEmployeeId) ? (
+        {isAdmin ? (
           <div className="flex flex-wrap items-center gap-6 sm:gap-10">
             <div>
               <div className="text-xs text-[#D3CCC7]/75">{isAdmin ? t.teamPayroll : t.mySalary}</div>
@@ -80,7 +81,7 @@ export function TeamView({
               </div>
             </div>
           </div>
-        ) : <p className="text-sm font-semibold">{t.memberNotLinked}</p>}
+        ) : <p className="text-sm font-semibold">{t.salaryAdminOnly}</p>}
 
         {isAdmin && <button
           onClick={() => onOpenEmployeeModal(null)}
@@ -96,17 +97,13 @@ export function TeamView({
       {/* Team Members Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {filtered.map((emp) => {
-          const name = lang === 'ar' ? emp.name_ar : (emp.name_en || emp.name_ar);
+          const name = lang === 'ar' ? emp.name_ar : (emp.name_en || '—');
           const empTasks = tasks.filter((tk) => Number(tk.employee_id) === Number(emp.id));
           const doneCount = empTasks.filter((tk) => tk.status === 'delivered').length;
           const deleteKey = `delete-employee-${emp.id}`;
           const uploadPhotoKey = `upload-employee-photo-${emp.id}`;
           const removePhotoKey = `remove-employee-photo-${emp.id}`;
-          const canSeeSalary =
-            isAdmin ||
-            (viewerEmployeeId !== null &&
-              viewerEmployeeId !== undefined &&
-              Number(emp.id) === Number(viewerEmployeeId));
+          const canSeeSalary = isAdmin;
 
           const salBadge = canSeeSalary
             ? emp.net_salary > 0 && emp.remaining_salary <= 0
@@ -146,7 +143,7 @@ export function TeamView({
                           dir={lang === 'ar' ? 'rtl' : 'ltr'}
                           className="mt-0.5 text-end text-[11px] opacity-60"
                         >
-                          <bdi dir="ltr">{emp.phone}</bdi>
+                          <bdi dir="ltr" lang="en">{emp.phone}</bdi>
                         </div>
                       )}
                     </div>
@@ -180,7 +177,11 @@ export function TeamView({
                 <div className="mt-4 rounded-2xl border border-[#D3CCC7]/15 bg-black/[0.03] p-3.5 dark:bg-white/[0.03]">
                   <div className="text-[11px] font-bold opacity-65">{t.responsibilities}</div>
                   <p className="mt-1 text-xs leading-relaxed opacity-90">
-                    {emp.responsibilities || '—'}
+                    {getLocalizedField({
+                      arabic: emp.responsibilities_ar,
+                      english: emp.responsibilities_en,
+                      legacy: emp.responsibilities
+                    }, lang) || '—'}
                   </p>
                 </div>
 
@@ -229,7 +230,7 @@ export function TeamView({
                           <span className="truncate font-medium">
                             {tk.title}{' '}
                             <span className="opacity-55">
-                              ({lang === 'ar' ? tk.client_name_ar : tk.client_name_en || tk.client_name_ar || '—'})
+                              ({lang === 'ar' ? tk.client_name_ar : tk.client_name_en || '—'})
                             </span>
                           </span>
                           <span

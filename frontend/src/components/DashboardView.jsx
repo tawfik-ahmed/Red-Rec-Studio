@@ -22,6 +22,7 @@ import { formatMoney, formatMonthLabel } from '../i18n';
 import { SplineChart } from './SplineChart';
 import { ProgressRing } from './ProgressRing';
 import { LoadingSpinner } from './LoadingSpinner';
+import { getLocalizedField } from '../utils/localizedFields';
 
 const PACKAGE_META = [
   { key: 'videos', targetCol: 'pkg_videos', doneCol: 'done_videos', icon: Video },
@@ -82,6 +83,8 @@ export function DashboardView({
         <div className="hero-fintech-card relative overflow-hidden p-6 sm:p-7 lg:col-span-5">
           <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-[#EF0606]/25 blur-3xl" />
           <div className="relative z-10 flex flex-col justify-between gap-6 h-full">
+            {isAdmin ? (
+              <>
             <div className="flex items-center justify-between gap-3">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#D3CCC7]/20 bg-white/5 px-3 py-1 text-xs font-medium text-[#D3CCC7]">
                 <span className="h-2 w-2 rounded-full bg-[#EF0606] shadow-[0_0_8px_#EF0606]" />
@@ -155,6 +158,26 @@ export function DashboardView({
                 <span>{t.backupBtn}</span>
               </button>
             </div>}
+              </>
+            ) : (
+              <>
+                <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[#D3CCC7]/20 bg-white/5 px-3 py-1 text-xs font-medium text-[#D3CCC7]">
+                  <span className="h-2 w-2 rounded-full bg-[#EF0606] shadow-[0_0_8px_#EF0606]" />
+                  <span>{formatMonthLabel(month, lang)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wider text-[#D3CCC7]/80">
+                      {t.monthlyTaskProgress}
+                    </p>
+                    <div className="mt-2 text-3xl font-black text-[#EFEEE8]">
+                      {deliveredTasks} <span className="text-base opacity-60">/ {tasks.length}</span>
+                    </div>
+                  </div>
+                  <ProgressRing percent={taskCompletionRate} size={68} stroke={6} />
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -199,9 +222,9 @@ export function DashboardView({
 
           <div className="bento-card flex-1 p-5 sm:p-6">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-bold">{t.revenueTrend}</h3>
+              <h3 className="text-sm font-bold">{isAdmin ? t.revenueTrend : t.analyticsTrend}</h3>
             </div>
-            <SplineChart data={trend} lang={lang} />
+            <SplineChart data={trend} lang={lang} shapeOnly={!isAdmin} />
           </div>
         </div>
       </div>
@@ -216,7 +239,7 @@ export function DashboardView({
             <p className="num-tabular mt-0.5 text-xl font-black">{overdueTasks}</p>
           </div>
         </div>
-        <div className="bento-card flex items-center gap-3 p-4">
+        {isAdmin && <div className="bento-card flex items-center gap-3 p-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500">
             <Users className="h-5 w-5" />
           </span>
@@ -224,7 +247,7 @@ export function DashboardView({
             <p className="truncate text-[11px] font-semibold opacity-65">{t.clientsWithBalance}</p>
             <p className="num-tabular mt-0.5 text-xl font-black">{clientsWithBalance}</p>
           </div>
-        </div>
+        </div>}
         <div className="bento-card flex items-center gap-3 p-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
             <TrendingUp className="h-5 w-5" />
@@ -296,7 +319,7 @@ export function DashboardView({
       {/* Bottom Row: Clients Overview + Team Snapshot */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Clients Balances */}
-        <div className="bento-card p-5 sm:p-6 lg:col-span-7">
+        {isAdmin && <div className="bento-card p-5 sm:p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-base font-extrabold">{t.clientsOverview}</h3>
             <button
@@ -309,7 +332,12 @@ export function DashboardView({
           </div>
           <div className="space-y-3">
             {clients.map((c) => {
-              const name = lang === 'ar' ? c.name_ar : (c.name_en || c.name_ar);
+              const name = lang === 'ar' ? c.name_ar : (c.name_en || '—');
+              const category = getLocalizedField({
+                arabic: c.category_ar,
+                english: c.category_en,
+                legacy: c.category
+              }, lang);
               const totalPkg =
                 c.pkg_videos + c.pkg_shooting + c.pkg_content + c.pkg_designs + c.pkg_stories + c.pkg_posts;
               const totalDone =
@@ -332,7 +360,8 @@ export function DashboardView({
                     <div className="min-w-0">
                       <div className="truncate text-sm font-bold">{name}</div>
                       <div className="text-[11px] opacity-65">
-                        {c.category} • {formatMoney(c.effective_fee)} {t.egp}
+                        {category && <>{category} • </>}
+                        {formatMoney(c.effective_fee)} {t.egp}
                       </div>
                     </div>
                   </div>
@@ -359,10 +388,10 @@ export function DashboardView({
               );
             })}
           </div>
-        </div>
+        </div>}
 
         {/* Team Snapshot */}
-        <div className="bento-card p-5 sm:p-6 lg:col-span-5">
+        <div className={`bento-card p-5 sm:p-6 ${isAdmin ? 'lg:col-span-5' : 'lg:col-span-12'}`}>
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-base font-extrabold">{t.teamSnapshot}</h3>
             <button
@@ -375,7 +404,7 @@ export function DashboardView({
           </div>
           <div className="space-y-3">
             {employees.map((e) => {
-              const name = lang === 'ar' ? e.name_ar : (e.name_en || e.name_ar);
+              const name = lang === 'ar' ? e.name_ar : (e.name_en || '—');
               const empTasksCount = tasks.filter((tk) => Number(tk.employee_id) === Number(e.id)).length;
               return (
                 <div
@@ -399,8 +428,7 @@ export function DashboardView({
                     </div>
                   </div>
                   <div className="text-end shrink-0">
-                    {(isAdmin || (viewerEmployeeId !== null && viewerEmployeeId !== undefined &&
-                      Number(e.id) === Number(viewerEmployeeId))) && e.net_salary !== undefined && (
+                    {isAdmin && e.net_salary !== undefined && (
                       <div className="num-tabular text-xs font-extrabold">
                         {formatMoney(e.net_salary)} {t.egp}
                       </div>

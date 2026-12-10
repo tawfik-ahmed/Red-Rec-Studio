@@ -317,6 +317,15 @@ export const redrecAPI = {
     return request(path, jsonOptions(method, payload));
   },
   deleteLongTask: (id) => request(`/long-tasks/${id}`, { method: 'DELETE' }),
+  saveRedRecMonthlyTask: (payload) => {
+    const method = payload.id ? 'PUT' : 'POST';
+    const path = payload.id
+      ? `/redrec-monthly-tasks/${payload.id}`
+      : '/redrec-monthly-tasks';
+    return request(path, jsonOptions(method, payload));
+  },
+  deleteRedRecMonthlyTask: (id) =>
+    request(`/redrec-monthly-tasks/${id}`, { method: 'DELETE' }),
   setSetting: (key, value) => request('/settings', jsonOptions('PUT', { key, value })),
   exportBackup,
   exportPdf,

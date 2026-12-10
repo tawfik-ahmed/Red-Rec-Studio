@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsString, IsUrl, Min } from 'class-validator';
+import {
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUrl,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class SaveClientDto {
   @IsOptional()
@@ -20,6 +27,17 @@ export class SaveClientDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(80)
+  category_ar?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  category_en?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
   phone?: string;
 
   @IsOptional()

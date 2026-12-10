@@ -8,6 +8,7 @@ import { EmployeesService } from '../employees/employees.service';
 import { SettingsService } from '../settings/settings.service';
 import { LongTasksService } from '../tasks/long-tasks.service';
 import { TasksService } from '../tasks/tasks.service';
+import { RedRecMonthlyTasksService } from '../tasks/redrec-monthly-tasks.service';
 import { PublicUser } from '../auth/auth.service';
 import { hasAdminAccess, UserRole } from '../auth/models/user.schema';
 
@@ -18,6 +19,7 @@ export class DashboardService {
     private readonly employeesService: EmployeesService,
     private readonly tasksService: TasksService,
     private readonly longTasksService: LongTasksService,
+    private readonly redRecMonthlyTasksService: RedRecMonthlyTasksService,
     private readonly settingsService: SettingsService,
     private readonly counterService: CounterService,
   ) {}
@@ -182,16 +184,20 @@ export class DashboardService {
         employee_color: employee ? employee.avatar_color : null,
       };
     });
+    const redRecMonthlyTasks = await this.redRecMonthlyTasksService.findForMonth(
+      targetMonth,
+      tasksDocs,
+      longTasksDocs,
+    );
 
     const trend = await this.getSixMonthTrend(targetMonth);
     const settings: Record<string, string> = {};
     for (const setting of settingsDocs) settings[setting.key] = setting.value;
 
-    const visibleEmployees =
-      hasAdminAccess(currentUser.role)
-        ? employees
-        : employees.map((employee) => {
-            if (employee.id === currentUser.employee?.id) return employee;
+    const isAdmin = hasAdminAccess(currentUser.role);
+    const visibleEmployees = isAdmin
+      ? employees
+      : employees.map((employee) => {
             const {
               monthly_salary,
               month_base_salary,
@@ -210,17 +216,48 @@ export class DashboardService {
             } = employee;
             return publicEmployee;
           });
+    const visibleClients = isAdmin
+      ? clients
+      : clients.map((client) => {
+          const {
+            monthly_fee,
+            custom_fee,
+            effective_fee,
+            paid_amount,
+            remaining_amount,
+            payments: clientPayments,
+            ...publicClient
+          } = client;
+          return publicClient;
+        });
+    const visibleTrend = isAdmin
+      ? trend
+      : trend.map((point) => ({
+          month: point.month,
+          expected: this.scaleTrendValue(point.expected, trend, 'expected'),
+          collected: this.scaleTrendValue(point.collected, trend, 'collected'),
+        }));
 
     return {
       month: targetMonth,
-      clients,
+      clients: visibleClients,
       employees: visibleEmployees,
       tasks,
       longTasks,
-      payments,
-      trend,
+      redRecMonthlyTasks,
+      payments: isAdmin ? payments : [],
+      trend: visibleTrend,
       settings,
     };
+  }
+
+  private scaleTrendValue(
+    value: number,
+    trend: Array<{ expected: number; collected: number }>,
+    field: 'expected' | 'collected',
+  ): number {
+    const max = Math.max(0, ...trend.map((point) => Number(point[field] || 0)));
+    return max > 0 ? Math.round((Number(value || 0) / max) * 100) : 0;
   }
 
   async getSixMonthTrend(anchorMonth: string) {
@@ -303,6 +340,7 @@ export class DashboardService {
       employees,
       employeeSalaryRecords,
       tasks,
+      redRecMonthlyTasks,
       settings,
       counters,
     ] = await Promise.all([
@@ -312,6 +350,7 @@ export class DashboardService {
       this.employeesService.findAll(),
       this.employeesService.findAllSalaryRecords(),
       this.tasksService.findAll(),
+      this.redRecMonthlyTasksService.findAll(),
       this.settingsService.findAll(),
       this.counterService.findAll(),
     ]);
@@ -330,6 +369,9 @@ export class DashboardService {
           stripMongoMeta(doc),
         ),
         tasks: tasks.map((doc) => stripMongoMeta(doc)),
+        redrec_monthly_tasks: redRecMonthlyTasks.map((doc) =>
+          stripMongoMeta(doc),
+        ),
         settings: settings.map((doc) => stripMongoMeta(doc)),
         counters,
       },

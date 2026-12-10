@@ -2,11 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Facebook, Instagram, UserPlus } from 'lucide-react';
 import { ClientModal } from './Modals';
 import { LoadingSpinner } from './LoadingSpinner';
+import { getLocalizedField, splitLegacyField } from '../utils/localizedFields';
+import { isInvalidEgyptianPhoneError } from '../utils/phoneErrors';
 
 const EMPTY_FORM = {
   name_ar: '',
   name_en: '',
-  category: '',
+  category_ar: '',
+  category_en: '',
+  phone: '',
   notes: '',
   instagram_url: '',
   facebook_url: ''
@@ -33,7 +37,15 @@ function formatDate(value, lang) {
   return date.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US');
 }
 
-export function TargetClientsView({ user, t, lang, month, onClientsChanged }) {
+export function TargetClientsView({
+  user,
+  t,
+  lang,
+  month,
+  employees = [],
+  onNotify = () => {},
+  onClientsChanged
+}) {
   const [targets, setTargets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -71,7 +83,10 @@ export function TargetClientsView({ user, t, lang, month, onClientsChanged }) {
       await window.redrecAPI.createTargetClient({
         name_ar: form.name_ar.trim(),
         name_en: form.name_en.trim(),
-        category: form.category.trim(),
+        category: form.category_en.trim() || form.category_ar.trim(),
+        category_ar: form.category_ar.trim(),
+        category_en: form.category_en.trim(),
+        phone: form.phone.trim(),
         notes: form.notes.trim(),
         instagram_url: form.instagram_url.trim() || undefined,
         facebook_url: form.facebook_url.trim() || undefined
@@ -79,8 +94,14 @@ export function TargetClientsView({ user, t, lang, month, onClientsChanged }) {
       setForm(EMPTY_FORM);
       setMessage(t.targetSubmitted);
       await loadTargets();
-    } catch {
-      setError(t.targetSubmitFailed);
+    } catch (submitError) {
+      if (isInvalidEgyptianPhoneError(submitError) && form.phone.trim()) {
+        onNotify(t.invalidEgyptianPhone);
+        return;
+      }
+      setError(
+        submitError?.status === 503 ? t.translationFailed : t.targetSubmitFailed
+      );
     } finally {
       setSubmitting(false);
     }
@@ -107,7 +128,11 @@ export function TargetClientsView({ user, t, lang, month, onClientsChanged }) {
         name_ar: approvalTarget.name_ar,
         name_en: approvalTarget.name_en,
         category: approvalTarget.category,
-        phone: '',
+        category_ar:
+          approvalTarget.category_ar || splitLegacyField(approvalTarget.category).arabic,
+        category_en:
+          approvalTarget.category_en || splitLegacyField(approvalTarget.category).english,
+        phone: approvalTarget.phone || '',
         monthly_fee: 0,
         pkg_videos: 0,
         pkg_shooting: 0,
@@ -160,9 +185,27 @@ export function TargetClientsView({ user, t, lang, month, onClientsChanged }) {
               <span>{t.targetCategory} <span className="opacity-50">({t.optional})</span></span>
               <input
                 maxLength={80}
-                value={form.category}
-                onChange={(event) => setForm({ ...form, category: event.target.value })}
+                value={form.category_en}
+                onChange={(event) => setForm({
+                  ...form,
+                  category_en: event.target.value,
+                  category_ar: ''
+                })}
                 className={inputClass}
+                dir="ltr"
+                lang="en"
+              />
+            </label>
+            <label className="space-y-1.5 text-xs font-bold">
+              <span>{t.targetPhone} <span className="opacity-50">({t.optional})</span></span>
+              <input
+                type="tel"
+                maxLength={32}
+                value={form.phone}
+                onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                className={inputClass}
+                dir="ltr"
+                lang="en"
               />
             </label>
             <label className="space-y-1.5 text-xs font-bold">
@@ -239,13 +282,25 @@ export function TargetClientsView({ user, t, lang, month, onClientsChanged }) {
             {targets.map((target) => {
               const name = lang === 'ar'
                 ? target.name_ar
-                : target.name_en || target.name_ar;
+                : target.name_en || '—';
+              const submitter = employees.find(
+                (employee) => employee.id === target.submitted_by_employee_id
+              );
+              const submittedBy = lang === 'ar'
+                ? submitter?.name_ar || target.submitted_by_employee_name
+                : target.submitted_by_employee_name_en || submitter?.name_en || '—';
+              const category = getLocalizedField({
+                arabic: target.category_ar,
+                english: target.category_en,
+                legacy: target.category
+              }, lang);
               return (
                 <li key={target.id} className="rounded-2xl border border-[#D3CCC7]/15 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h3 className="truncate text-sm font-black">{name}</h3>
-                      {target.category && <p className="mt-1 text-xs opacity-60">{target.category}</p>}
+                      {category && <p className="mt-1 text-xs opacity-60">{category}</p>}
+                      {target.phone && <p className="mt-1 text-xs opacity-60" dir="ltr" lang="en">{target.phone}</p>}
                     </div>
                     <span className={`rounded-full px-3 py-1 text-xs font-bold ${statusClass(target.status)}`}>
                       {statusLabel(target.status, t)}
@@ -270,7 +325,7 @@ export function TargetClientsView({ user, t, lang, month, onClientsChanged }) {
                   )}
 
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs opacity-60">
-                    {isAdmin && <span>{t.submittedBy}: {target.submitted_by_employee_name}</span>}
+                    {isAdmin && <span>{t.submittedBy}: {submittedBy}</span>}
                     <span>{t.submittedAt}: {formatDate(target.created_at, lang)}</span>
                     {target.client_id && <span>{t.linkedClient}: #{target.client_id}</span>}
                   </div>
@@ -320,6 +375,13 @@ export function TargetClientsView({ user, t, lang, month, onClientsChanged }) {
             try {
               await window.redrecAPI.approveTargetClient(approvalTarget.id, payload, month);
             } catch (reviewError) {
+              if (isInvalidEgyptianPhoneError(reviewError) && payload.phone?.trim()) {
+                onNotify(t.invalidEgyptianPhone);
+                return;
+              }
+              if (reviewError?.status === 503) {
+                throw new Error(t.translationFailed);
+              }
               if (reviewError?.status === 409 && reviewError.message?.toLowerCase().includes('phone')) {
                 throw new Error(t.targetDuplicatePhone);
               }

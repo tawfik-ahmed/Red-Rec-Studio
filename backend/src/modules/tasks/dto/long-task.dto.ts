@@ -36,7 +36,7 @@ export class SaveLongTaskDto {
   month: string;
 
   @IsString()
-  @Matches(/^(videos|shooting|content|designs|stories|posts|other)$/)
+  @Matches(/^(videos|shooting|content|designs|stories|posts|other|website)$/)
   category: string;
 
   @Type(() => Number)

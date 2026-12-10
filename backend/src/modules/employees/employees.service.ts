@@ -23,7 +23,8 @@ import {
 import { Employee, EmployeeDocument } from './models/employee.schema';
 import { CloudinaryService } from '../uploads/cloudinary.service';
 import { AuthService, PublicUser } from '../auth/auth.service';
-import { normalizeEgyptianMobilePhone } from './phone.utils';
+import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
+import { TranslationService } from '../common/translation.service';
 import { MAX_IMAGE_FILE_SIZE_BYTES } from '../uploads/photo.constants';
 
 const ALLOWED_EMPLOYEE_IMAGE_TYPES = new Set([
@@ -48,6 +49,7 @@ export class EmployeesService {
     private readonly counterService: CounterService,
     private readonly cloudinaryService: CloudinaryService,
     private readonly authService: AuthService,
+    private readonly translationService: TranslationService,
   ) {}
 
   async ensureEmployeeMonth(
@@ -110,13 +112,31 @@ export class EmployeesService {
 
   async saveEmployee(payload: SaveEmployeeDto, month?: string) {
     const targetMonth = month || getCurrentMonthKey();
+    const phone = normalizeEgyptianMobilePhone(payload.phone || '');
+    const legacyResponsibilities = payload.responsibilities?.trim() || '';
+    const legacyResponsibilitiesIsArabic =
+      /[\u0600-\u06FF]/.test(legacyResponsibilities);
+    const responsibilitiesEnglish =
+      payload.responsibilities_en?.trim() ||
+      (!payload.responsibilities_ar && !legacyResponsibilitiesIsArabic
+        ? legacyResponsibilities
+        : '');
+    const responsibilitiesArabic =
+      payload.responsibilities_ar?.trim() ||
+      (responsibilitiesEnglish
+        ? await this.translationService.englishToArabic(responsibilitiesEnglish)
+        : legacyResponsibilitiesIsArabic
+          ? legacyResponsibilities
+          : '');
     const data = {
       name_ar: payload.name_ar,
       name_en: payload.name_en || '',
       role: payload.role || '',
       monthly_salary: Number(payload.monthly_salary || 0),
-      phone: normalizeEgyptianMobilePhone(payload.phone || ''),
-      responsibilities: payload.responsibilities || '',
+      phone,
+      responsibilities: responsibilitiesEnglish || responsibilitiesArabic,
+      responsibilities_ar: responsibilitiesArabic,
+      responsibilities_en: responsibilitiesEnglish,
       avatar_color: payload.avatar_color || '#EF0606',
       status: payload.status || 'active',
       ...(payload.photo_url !== undefined ? { photo_url: payload.photo_url } : {}),
@@ -169,6 +189,8 @@ export class EmployeesService {
         monthly_salary: payload.monthly_salary,
         phone: payload.phone,
         responsibilities: payload.responsibilities,
+        responsibilities_ar: payload.responsibilities_ar,
+        responsibilities_en: payload.responsibilities_en,
       },
       month,
     );

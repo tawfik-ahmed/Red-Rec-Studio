@@ -24,6 +24,15 @@ export class TargetClient {
   category: string;
 
   @Prop({ type: String, default: '' })
+  category_ar: string;
+
+  @Prop({ type: String, default: '' })
+  category_en: string;
+
+  @Prop({ type: String, default: '' })
+  phone: string;
+
+  @Prop({ type: String, default: '' })
   notes: string;
 
   @Prop({ type: String, default: '' })
@@ -43,6 +52,9 @@ export class TargetClient {
 
   @Prop({ type: String, required: true })
   submitted_by_employee_name: string;
+
+  @Prop({ type: String, default: '' })
+  submitted_by_employee_name_en: string;
 
   @Prop({ type: Number, default: null })
   client_id: number | null;

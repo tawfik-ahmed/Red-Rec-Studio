@@ -3,6 +3,7 @@ import { X, Trash2 } from 'lucide-react';
 import { formatMoney, formatMonthLabel } from '../i18n';
 import { LoadingSpinner } from './LoadingSpinner';
 import { useApiAction } from '../hooks/useApiAction';
+import { splitLegacyField } from '../utils/localizedFields';
 
 function ActionError({ message }) {
   return message ? <p className="text-xs text-[#EF0606]">{message}</p> : null;
@@ -24,6 +25,147 @@ function ModalFrame({ title, onClose, children }) {
         {children}
       </div>
     </div>
+  );
+}
+
+export function RedRecMonthlyTaskModal({
+  initial,
+  month,
+  t,
+  lang,
+  onClose,
+  onSave
+}) {
+  const { pendingKey, error, run } = useApiAction();
+  const [form, setForm] = useState({
+    id: initial?.id || null,
+    title: initial?.title || '',
+    category: initial?.category || 'videos',
+    month: initial?.month || month,
+    progress_mode: initial?.progress_mode || 'count',
+    target_count: initial?.target_count || 1,
+    description: initial?.description || ''
+  });
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!form.title.trim()) return;
+    await run('submit', () =>
+      onSave({
+        ...form,
+        title: form.title.trim(),
+        target_count: form.progress_mode === 'percentage' ? 100 : Number(form.target_count),
+        description: form.description.trim()
+      })
+    );
+  };
+
+  return (
+    <ModalFrame
+      title={form.id ? t.editRedRecMonthlyTask : t.addRedRecMonthlyTask}
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className={labelCls}>{t.taskTitle}</label>
+          <input
+            required
+            maxLength={160}
+            value={form.title}
+            onChange={(event) => setForm({ ...form, title: event.target.value })}
+            className={inputCls}
+          />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls}>{t.category}</label>
+            <select
+              value={form.category}
+              onChange={(event) => {
+                const category = event.target.value;
+                setForm({
+                  ...form,
+                  category,
+                  progress_mode:
+                    category === 'website' ? 'percentage' : form.progress_mode,
+                  target_count: category === 'website' ? 100 : form.target_count
+                });
+              }}
+              className={inputCls}
+            >
+              {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'website', 'other'].map((category) => (
+                <option key={category} value={category} className="bg-black text-white">
+                  {t[category]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>{t.monthLabel}</label>
+            <input
+              readOnly
+              value={formatMonthLabel(form.month, lang)}
+              className={`${inputCls} opacity-70`}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>{t.progressMode}</label>
+            <select
+              value={form.progress_mode}
+              onChange={(event) => {
+                const progress_mode = event.target.value;
+                setForm({
+                  ...form,
+                  progress_mode,
+                  target_count: progress_mode === 'percentage' ? 100 : 1
+                });
+              }}
+              className={inputCls}
+            >
+              <option value="count" className="bg-black text-white">{t.countProgress}</option>
+              <option value="percentage" className="bg-black text-white">{t.percentageProgress}</option>
+            </select>
+          </div>
+          {form.progress_mode === 'count' && (
+            <div>
+              <label className={labelCls}>{t.goalTarget}</label>
+              <input
+                required
+                type="number"
+                min="1"
+                step="1"
+                value={form.target_count}
+                onChange={(event) => setForm({ ...form, target_count: event.target.value })}
+                className={inputCls}
+              />
+              </div>
+          )}
+        </div>
+
+        <div>
+          <label className={labelCls}>{t.goalDescription}</label>
+          <textarea
+            rows={3}
+            maxLength={2000}
+            value={form.description}
+            onChange={(event) => setForm({ ...form, description: event.target.value })}
+            className={inputCls}
+          />
+        </div>
+
+        <ActionError message={error} />
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
+            {t.cancel}
+          </button>
+          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+            {pendingKey === 'submit' && <LoadingSpinner />}
+            {t.save}
+          </button>
+        </div>
+      </form>
+    </ModalFrame>
   );
 }
 
@@ -88,6 +230,7 @@ export function ClientModal({
   initial,
   title,
   t,
+  lang,
   onClose,
   onSave,
   onUploadPhoto,
@@ -95,11 +238,13 @@ export function ClientModal({
 }) {
   const { pendingKey, error, run } = useApiAction();
   const [photoFile, setPhotoFile] = useState(null);
+  const legacyCategory = splitLegacyField(initial?.category);
   const [form, setForm] = useState({
     id: initial?.id || null,
     name_ar: initial?.name_ar || '',
     name_en: initial?.name_en || '',
-    category: initial?.category || '',
+    category_ar: initial?.category_ar || legacyCategory.arabic,
+    category_en: initial?.category_en || legacyCategory.english,
     phone: initial?.phone || '',
     monthly_fee: initial?.monthly_fee ?? 10000,
     pkg_videos: initial?.pkg_videos ?? 8,
@@ -118,7 +263,10 @@ export function ClientModal({
     await run('submit', async () => {
       let uploadedUrl = null;
       try {
-        const payload = { ...form };
+        const payload = {
+          ...form,
+          category: form.category_ar.trim() || form.category_en.trim()
+        };
         if (!form.id && photoFile) {
           uploadedUrl = await onUploadPhoto(photoFile);
           if (!uploadedUrl) throw new Error('Photo upload did not return a URL');
@@ -141,7 +289,12 @@ export function ClientModal({
   };
 
   return (
-    <ModalFrame title={title || (form.id ? `${t.edit}: ${form.name_ar}` : t.addClient)} onClose={onClose}>
+    <ModalFrame
+      title={title || (form.id
+        ? `${t.edit}: ${lang === 'ar' ? form.name_ar : form.name_en || '—'}`
+        : t.addClient)}
+      onClose={onClose}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
@@ -164,18 +317,26 @@ export function ClientModal({
           <div>
             <label className={labelCls}>{t.clientCategory}</label>
             <input
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              value={form.category_en}
+              onChange={(e) => setForm({
+                ...form,
+                category_en: e.target.value,
+                category_ar: ''
+              })}
               className={inputCls}
+              dir="ltr"
+              lang="en"
             />
           </div>
           <div>
             <label className={labelCls}>{t.phone}</label>
             <input
               type="tel"
+              maxLength={32}
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               dir="ltr"
+              lang="en"
               className={inputCls}
             />
           </div>
@@ -299,7 +460,7 @@ export function PaymentModal({ clients, initialClient, month, t, lang, onClose, 
           <select value={clientId} onChange={(e) => handleClientChange(e.target.value)} className={inputCls}>
             {clients.map((c) => (
               <option key={c.id} value={String(c.id)} className="bg-black text-white">
-                {lang === 'ar' ? c.name_ar : c.name_en || c.name_ar} ({t.remaining}: {formatMoney(c.remaining_amount)} {t.egp})
+                {lang === 'ar' ? c.name_ar : c.name_en || '—'} ({t.remaining}: {formatMoney(c.remaining_amount)} {t.egp})
               </option>
             ))}
           </select>
@@ -362,7 +523,7 @@ export function PaymentModal({ clients, initialClient, month, t, lang, onClose, 
 export function PaymentHistoryModal({ client, t, lang, onClose, onDeletePayment }) {
   const { pendingKey, error, run } = useApiAction();
   const [paymentToDelete, setPaymentToDelete] = useState(null);
-  const name = lang === 'ar' ? client.name_ar : client.name_en || client.name_ar;
+  const name = lang === 'ar' ? client.name_ar : client.name_en || '—';
   const confirmPaymentDelete = () => {
     if (!paymentToDelete) return;
     const payment = paymentToDelete;
@@ -421,6 +582,7 @@ export function PaymentHistoryModal({ client, t, lang, onClose, onDeletePayment 
 export function EmployeeModal({
   initial,
   t,
+  lang,
   onClose,
   onSave,
   onUploadPhoto,
@@ -428,6 +590,7 @@ export function EmployeeModal({
 }) {
   const { pendingKey, error, run } = useApiAction();
   const [photoFile, setPhotoFile] = useState(null);
+  const legacyResponsibilities = splitLegacyField(initial?.responsibilities);
   const [form, setForm] = useState({
     id: initial?.id || null,
     name_ar: initial?.name_ar || '',
@@ -435,7 +598,10 @@ export function EmployeeModal({
     role: initial?.role || '',
     monthly_salary: initial?.monthly_salary ?? 0,
     phone: initial?.phone || '',
-    responsibilities: initial?.responsibilities || '',
+    responsibilities_ar:
+      initial?.responsibilities_ar || legacyResponsibilities.arabic,
+    responsibilities_en:
+      initial?.responsibilities_en || legacyResponsibilities.english,
     avatar_color: initial?.avatar_color || '#EF0606',
     status: initial?.status || 'active'
   });
@@ -446,7 +612,11 @@ export function EmployeeModal({
     await run('submit', async () => {
       let uploadedUrl = null;
       try {
-        const payload = { ...form };
+        const payload = {
+          ...form,
+          responsibilities:
+            form.responsibilities_ar.trim() || form.responsibilities_en.trim()
+        };
         if (!form.id && photoFile) {
           uploadedUrl = await onUploadPhoto(photoFile);
           if (!uploadedUrl) throw new Error('Photo upload did not return a URL');
@@ -469,7 +639,12 @@ export function EmployeeModal({
   };
 
   return (
-    <ModalFrame title={form.id ? `${t.edit}: ${form.name_ar}` : t.addEmployee} onClose={onClose}>
+    <ModalFrame
+      title={form.id
+        ? `${t.edit}: ${lang === 'ar' ? form.name_ar : form.name_en || '—'}`
+        : t.addEmployee}
+      onClose={onClose}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
@@ -498,19 +673,12 @@ export function EmployeeModal({
             <label className={labelCls}>{t.phone}</label>
             <input
               type="tel"
+              maxLength={32}
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               dir="ltr"
+              lang="en"
               className={inputCls}
-            />
-          </div>
-          <div>
-            <label className={labelCls}>Avatar Color</label>
-            <input
-              type="color"
-              value={form.avatar_color}
-              onChange={(e) => setForm({ ...form, avatar_color: e.target.value })}
-              className="h-10 w-full rounded-xl border border-[#D3CCC7]/25 bg-transparent p-1"
             />
           </div>
         </div>
@@ -531,10 +699,17 @@ export function EmployeeModal({
         <div>
           <label className={labelCls}>{t.responsibilities}</label>
           <textarea
+            maxLength={2000}
             rows={3}
-            value={form.responsibilities}
-            onChange={(e) => setForm({ ...form, responsibilities: e.target.value })}
+            value={form.responsibilities_en}
+            onChange={(e) => setForm({
+              ...form,
+              responsibilities_en: e.target.value,
+              responsibilities_ar: ''
+            })}
             className={inputCls}
+            dir="ltr"
+            lang="en"
           />
         </div>
 
@@ -580,7 +755,7 @@ export function SalaryModal({ employee, month, t, lang, onClose, onSave }) {
     }));
   };
 
-  const name = lang === 'ar' ? employee.name_ar : employee.name_en || employee.name_ar;
+  const name = lang === 'ar' ? employee.name_ar : employee.name_en || '—';
 
   return (
     <ModalFrame title={`${t.editSalary} — ${name}`} onClose={onClose}>
@@ -694,7 +869,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
               <option value="" className="bg-black text-white">—</option>
               {clients.map((c) => (
                 <option key={c.id} value={String(c.id)} className="bg-black text-white">
-                  {lang === 'ar' ? c.name_ar : c.name_en || c.name_ar}
+                  {lang === 'ar' ? c.name_ar : c.name_en || '—'}
                 </option>
               ))}
             </select>
@@ -705,7 +880,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
               <option value="" className="bg-black text-white">—</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={String(emp.id)} className="bg-black text-white">
-                  {lang === 'ar' ? emp.name_ar : emp.name_en || emp.name_ar} ({emp.role})
+                  {lang === 'ar' ? emp.name_ar : emp.name_en || '—'} ({emp.role})
                 </option>
               ))}
             </select>
@@ -714,7 +889,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
           <div>
             <label className={labelCls}>{t.category}</label>
             <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
-              {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'other'].map((cat) => (
+              {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'website', 'other'].map((cat) => (
                 <option key={cat} value={cat} className="bg-black text-white">{t[cat]}</option>
               ))}
             </select>
@@ -800,7 +975,7 @@ export function LongTaskModal({
         title: form.title.trim(),
         client_id: Number(form.client_id),
         employee_id: Number(form.employee_id),
-        target_count: Number(form.target_count),
+        target_count: form.category === 'website' ? 100 : Number(form.target_count),
         completed_count: Number(form.completed_count),
         notes: form.notes.trim()
       })
@@ -833,7 +1008,7 @@ export function LongTaskModal({
               <option value="" className="bg-black text-white">—</option>
               {clients.map((client) => (
                 <option key={client.id} value={String(client.id)} className="bg-black text-white">
-                  {lang === 'ar' ? client.name_ar : client.name_en || client.name_ar}
+                  {lang === 'ar' ? client.name_ar : client.name_en || '—'}
                 </option>
               ))}
             </select>
@@ -849,7 +1024,7 @@ export function LongTaskModal({
               <option value="" className="bg-black text-white">—</option>
               {employees.map((employee) => (
                 <option key={employee.id} value={String(employee.id)} className="bg-black text-white">
-                  {lang === 'ar' ? employee.name_ar : employee.name_en || employee.name_ar}
+                  {lang === 'ar' ? employee.name_ar : employee.name_en || '—'}
                 </option>
               ))}
             </select>
@@ -858,10 +1033,27 @@ export function LongTaskModal({
             <label className={labelCls}>{t.category}</label>
             <select
               value={form.category}
-              onChange={(event) => setForm({ ...form, category: event.target.value })}
+              onChange={(event) => {
+                const category = event.target.value;
+                const enteringWebsite =
+                  category === 'website' && form.category !== 'website';
+                const completed_count = enteringWebsite
+                  ? Math.round(
+                      (Number(form.completed_count) /
+                        Math.max(1, Number(form.target_count))) *
+                        100
+                    )
+                  : form.completed_count;
+                setForm({
+                  ...form,
+                  category,
+                  target_count: category === 'website' ? 100 : form.target_count,
+                  completed_count
+                });
+              }}
               className={inputCls}
             >
-              {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'other'].map((category) => (
+              {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'website', 'other'].map((category) => (
                 <option key={category} value={category} className="bg-black text-white">{t[category]}</option>
               ))}
             </select>
@@ -870,6 +1062,7 @@ export function LongTaskModal({
             <label className={labelCls}>{t.monthLabel}</label>
             <input readOnly value={formatMonthLabel(form.month, lang)} className={`${inputCls} opacity-70`} />
           </div>
+          {form.category !== 'website' && (
           <div>
             <label className={labelCls}>{t.goalTarget}</label>
             <input
@@ -882,13 +1075,16 @@ export function LongTaskModal({
               className={inputCls}
             />
           </div>
+          )}
           <div>
-            <label className={labelCls}>{t.goalCompleted}</label>
+            <label className={labelCls}>
+              {form.category === 'website' ? t.websiteProgressPercent : t.goalCompleted}
+            </label>
             <input
               required
               type="number"
               min="0"
-              max={form.target_count}
+              max={form.category === 'website' ? 100 : form.target_count}
               step="1"
               value={form.completed_count}
               onChange={(event) => setForm({ ...form, completed_count: event.target.value })}

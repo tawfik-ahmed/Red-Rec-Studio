@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { formatMoney } from '../i18n';
 
-export function SplineChart({ data = [], lang = 'ar' }) {
+export function SplineChart({ data = [], lang = 'ar', shapeOnly = false }) {
   const [hoverIdx, setHoverIdx] = useState(null);
   const w = 640;
   const h = 210;
@@ -9,7 +9,7 @@ export function SplineChart({ data = [], lang = 'ar' }) {
   const padY = 26;
 
   const maxVal = Math.max(
-    10000,
+    shapeOnly ? 100 : 10000,
     ...data.map((d) => Math.max(Number(d.expected || 0), Number(d.collected || 0)))
   );
 
@@ -43,7 +43,7 @@ export function SplineChart({ data = [], lang = 'ar' }) {
 
   return (
     <div className="relative w-full select-none">
-      {active && (
+      {active && !shapeOnly && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1.5 font-semibold">

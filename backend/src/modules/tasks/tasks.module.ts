@@ -6,6 +6,12 @@ import { Employee, EmployeeSchema } from '../employees/models/employee.schema';
 import { LongTask, LongTaskSchema } from './models/long-task.schema';
 import { LongTasksController } from './long-tasks.controller';
 import { LongTasksService } from './long-tasks.service';
+import {
+  RedRecMonthlyTask,
+  RedRecMonthlyTaskSchema,
+} from './models/redrec-monthly-task.schema';
+import { RedRecMonthlyTasksController } from './redrec-monthly-tasks.controller';
+import { RedRecMonthlyTasksService } from './redrec-monthly-tasks.service';
 import { Task, TaskSchema } from './models/task.schema';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
@@ -17,11 +23,21 @@ import { TasksService } from './tasks.service';
     MongooseModule.forFeature([
       { name: Task.name, schema: TaskSchema },
       { name: LongTask.name, schema: LongTaskSchema },
+      { name: RedRecMonthlyTask.name, schema: RedRecMonthlyTaskSchema },
       { name: Employee.name, schema: EmployeeSchema },
     ]),
   ],
-  controllers: [TasksController, LongTasksController],
-  providers: [TasksService, LongTasksService],
-  exports: [TasksService, LongTasksService, MongooseModule],
+  controllers: [
+    TasksController,
+    LongTasksController,
+    RedRecMonthlyTasksController,
+  ],
+  providers: [TasksService, LongTasksService, RedRecMonthlyTasksService],
+  exports: [
+    TasksService,
+    LongTasksService,
+    RedRecMonthlyTasksService,
+    MongooseModule,
+  ],
 })
 export class TasksModule {}

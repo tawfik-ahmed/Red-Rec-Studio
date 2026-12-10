@@ -12,11 +12,17 @@ import {
   Palette,
   Smartphone,
   FileText,
-  Layers
+  Layers,
+  Monitor
 } from 'lucide-react';
 import { LoadingSpinner } from './LoadingSpinner';
 import { ConfirmDialog } from './Modals';
 import { useApiAction } from '../hooks/useApiAction';
+import {
+  buildStyles,
+  CircularProgressbar
+} from 'react-circular-progressbar';
+import 'react-circular-progressbar/dist/styles.css';
 
 const STATUSES = ['todo', 'in_progress', 'review', 'delivered'];
 
@@ -27,7 +33,8 @@ const CATEGORY_ICON = {
   designs: Palette,
   stories: Smartphone,
   posts: FileText,
-  other: Layers
+  other: Layers,
+  website: Monitor
 };
 
 export function TasksView({
@@ -37,9 +44,12 @@ export function TasksView({
   searchQuery,
   onOpenTaskModal,
   onOpenLongTaskModal,
+  onOpenRedRecMonthlyTaskModal,
   onQuickStatusChange,
   onDeleteTask,
   onDeleteLongTask,
+  onDeleteRedRecMonthlyTask,
+  month,
   isAdmin
 }) {
   const [viewMode, setViewMode] = useState('kanban');
@@ -50,7 +60,13 @@ export function TasksView({
   const [catFilter, setCatFilter] = useState('all');
   const { pendingKey, error, run } = useApiAction();
 
-  const { tasks = [], longTasks = [], clients = [], employees = [] } = snapshot;
+  const {
+    tasks = [],
+    longTasks = [],
+    redRecMonthlyTasks = [],
+    clients = [],
+    employees = []
+  } = snapshot;
 
   const q = searchQuery.trim().toLowerCase();
   const filtered = tasks.filter((tk) => {
@@ -78,6 +94,12 @@ export function TasksView({
     ) return false;
     return true;
   });
+  const filteredRedRecMonthlyTasks = redRecMonthlyTasks.filter((task) =>
+    !q ||
+    (task.title || '').toLowerCase().includes(q) ||
+    (task.description || '').toLowerCase().includes(q) ||
+    (t[task.category] || task.category || '').toLowerCase().includes(q)
+  );
 
   const selectCls =
     'rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-3 py-2 text-xs font-semibold outline-none focus:border-[#EF0606] dark:bg-white/5';
@@ -90,10 +112,14 @@ export function TasksView({
     const request = deleteRequest;
     const pendingDeleteKey = request.type === 'long'
       ? `long-task-delete-${request.id}`
-      : deleteKey(request.id);
+      : request.type === 'redrec'
+        ? `redrec-task-delete-${request.id}`
+        : deleteKey(request.id);
     run(pendingDeleteKey, async () => {
       if (request.type === 'long') {
         await onDeleteLongTask(request.id);
+      } else if (request.type === 'redrec') {
+        await onDeleteRedRecMonthlyTask(request.id);
       } else {
         await onDeleteTask(request.id);
       }
@@ -106,9 +132,14 @@ export function TasksView({
       <div className="bento-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
           <h1 className="text-lg font-black">
-            {taskType === 'daily' ? t.shortTasksTab : t.longTasksTab}
+            {taskType === 'daily'
+              ? t.shortTasksTab
+              : taskType === 'long'
+                ? t.longTasksTab
+                : t.redRecMonthlyTasks}
           </h1>
           {taskType === 'long' && <p className="mt-1 text-xs opacity-60">{t.longTaskSubtitle}</p>}
+          {taskType === 'redrec' && <p className="mt-1 text-xs opacity-60">{t.redRecMonthlyTaskDescription}</p>}
         </div>
         <div className="inline-flex rounded-full border border-[#D3CCC7]/20 p-0.5">
           <button
@@ -125,6 +156,13 @@ export function TasksView({
           >
             {t.longTasksTab}
           </button>
+          <button
+            type="button"
+            onClick={() => setTaskType('redrec')}
+            className={`rounded-full px-3 py-1.5 text-xs font-bold ${taskType === 'redrec' ? 'bg-[#EF0606] text-white' : 'opacity-70'}`}
+          >
+            {t.redRecMonthlyTasks}
+          </button>
         </div>
         {isAdmin && taskType === 'long' && (
           <button
@@ -136,19 +174,101 @@ export function TasksView({
             {t.addLongTask}
           </button>
         )}
+        {isAdmin && taskType === 'redrec' && (
+          <button
+            type="button"
+            onClick={() => onOpenRedRecMonthlyTaskModal(null)}
+            className="inline-flex items-center gap-2 rounded-full bg-[#EF0606] px-4 py-2 text-xs font-extrabold text-white"
+          >
+            <Plus className="h-4 w-4" />
+            {t.addRedRecMonthlyTask}
+          </button>
+        )}
       </div>
 
-      {taskType === 'long' ? (
+      {taskType === 'redrec' ? (
+        <section className="bento-card h-[70vh] min-h-[24rem] max-h-[42rem] space-y-3 overflow-y-auto overscroll-contain p-4">
+          {filteredRedRecMonthlyTasks.length === 0 ? (
+            <p className="py-8 text-center text-sm opacity-60">{t.noRedRecMonthlyTasks}</p>
+          ) : filteredRedRecMonthlyTasks.map((task) => {
+            const percentage = Number(task.progress_percent || 0);
+            const deleteGoalKey = `redrec-task-delete-${task.id}`;
+            return (
+              <article key={task.id} className="rounded-2xl border border-[#D3CCC7]/15 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-black">{task.title}</h2>
+                    <p className="mt-1 text-xs opacity-65">
+                      {t[task.category] || task.category} · {task.month || month}
+                    </p>
+                    {task.description && (
+                      <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed opacity-75">
+                        {task.description}
+                      </p>
+                    )}
+                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onOpenRedRecMonthlyTaskModal(task)}
+                        aria-label={t.editRedRecMonthlyTask}
+                        className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pendingKey !== null}
+                        onClick={() => setDeleteRequest({ id: task.id, type: 'redrec' })}
+                        aria-label={t.delete}
+                        className="rounded-lg p-2 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50"
+                      >
+                        {pendingKey === deleteGoalKey ? <LoadingSpinner /> : <Trash2 className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs font-bold">
+                    {task.progress_mode === 'percentage'
+                      ? `${t.percentageProgress}: ${percentage}%`
+                      : `${t.goalProgress}: ${Number(task.completed_count || 0)} / ${Number(task.target_count || 0)}`}
+                    <p className="mt-1 text-[11px] font-normal opacity-55">
+                      {t.linkedTaskCount}: {Number(task.linked_task_count || 0)}
+                    </p>
+                  </div>
+                  <div className="h-[62px] w-[62px]">
+                    <CircularProgressbar
+                      value={percentage}
+                      text={`${percentage}%`}
+                      strokeWidth={9}
+                      styles={buildStyles({
+                        pathColor: 'var(--accent-red)',
+                        textColor: 'currentColor',
+                        trailColor: 'rgba(125, 125, 125, 0.18)',
+                        textSize: '19px',
+                        pathTransitionDuration: 0.35
+                      })}
+                    />
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+          {error && <p role="alert" className="text-xs text-[#EF0606]">{error}</p>}
+        </section>
+      ) : taskType === 'long' ? (
         <section className="bento-card h-[70vh] min-h-[24rem] max-h-[42rem] space-y-3 overflow-y-auto overscroll-contain p-4">
           {filteredLongTasks.length === 0 ? (
             <p className="py-8 text-center text-sm opacity-60">{t.noLongTasks}</p>
           ) : filteredLongTasks.map((task) => {
             const clientName = lang === 'ar'
               ? task.client_name_ar
-              : task.client_name_en || task.client_name_ar;
+              : task.client_name_en || '—';
             const employeeName = lang === 'ar'
               ? task.employee_name_ar
-              : task.employee_name_en || task.employee_name_ar;
+              : task.employee_name_en || '—';
             const target = Number(task.target_count || 0);
             const completed = Number(task.completed_count || 0);
             const percentage = target > 0 ? Math.min(100, Math.round((completed / target) * 100)) : 0;
@@ -194,7 +314,11 @@ export function TasksView({
                   )}
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-3 text-xs">
-                  <span className="font-bold">{t.goalProgress}: {completed} / {target}</span>
+                  <span className="font-bold">
+                    {task.category === 'website'
+                      ? `${t.websiteProgressPercent}: ${percentage}%`
+                      : `${t.goalProgress}: ${completed} / ${target}`}
+                  </span>
                   <span className={`font-bold ${completed >= target ? 'text-emerald-500' : 'opacity-70'}`}>{status}</span>
                 </div>
                 <div
@@ -226,7 +350,7 @@ export function TasksView({
             <option value="all" className="bg-black text-white">{t.allClients}</option>
             {clients.map((c) => (
               <option key={c.id} value={String(c.id)} className="bg-black text-white">
-                {lang === 'ar' ? c.name_ar : c.name_en || c.name_ar}
+                {lang === 'ar' ? c.name_ar : c.name_en || '—'}
               </option>
             ))}
           </select>
@@ -235,7 +359,7 @@ export function TasksView({
             <option value="all" className="bg-black text-white">{t.allEmployees}</option>
             {employees.map((emp) => (
               <option key={emp.id} value={String(emp.id)} className="bg-black text-white">
-                {lang === 'ar' ? emp.name_ar : emp.name_en || emp.name_ar}
+                {lang === 'ar' ? emp.name_ar : emp.name_en || '—'}
               </option>
             ))}
           </select>
@@ -315,8 +439,8 @@ export function TasksView({
                 <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pe-1">
                   {colTasks.map((tk) => {
                     const Icon = CATEGORY_ICON[tk.category] || Layers;
-                    const clientName = lang === 'ar' ? tk.client_name_ar : tk.client_name_en || tk.client_name_ar;
-                    const empName = lang === 'ar' ? tk.employee_name_ar : tk.employee_name_en || tk.employee_name_ar;
+                    const clientName = lang === 'ar' ? tk.client_name_ar : tk.client_name_en || '—';
+                    const empName = lang === 'ar' ? tk.employee_name_ar : tk.employee_name_en || '—';
 
                     return (
                       <div
@@ -421,8 +545,8 @@ export function TasksView({
               {filtered.map((tk) => (
                 <tr key={tk.id} className="border-b border-[#D3CCC7]/10 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]">
                   <td className="p-3 font-bold">{tk.title}</td>
-                  <td className="p-3 text-xs">{lang === 'ar' ? tk.client_name_ar : tk.client_name_en || tk.client_name_ar || '—'}</td>
-                  <td className="p-3 text-xs">{lang === 'ar' ? tk.employee_name_ar : tk.employee_name_en || tk.employee_name_ar || '—'}</td>
+                  <td className="p-3 text-xs">{lang === 'ar' ? tk.client_name_ar : tk.client_name_en || '—'}</td>
+                  <td className="p-3 text-xs">{lang === 'ar' ? tk.employee_name_ar : tk.employee_name_en || '—'}</td>
                   <td className="p-3 text-xs font-semibold text-[#EF0606]">{t[tk.category]}</td>
                   <td className="p-3 num-tabular text-xs opacity-70">{tk.due_date || '—'}</td>
                   <td className="p-3">
@@ -470,13 +594,21 @@ export function TasksView({
       {deleteRequest && (
         <ConfirmDialog
           title={t.confirmDeleteTitle}
-          message={deleteRequest.type === 'long' ? t.confirmDeleteLongTask : t.confirmDeleteTask}
+          message={
+            deleteRequest.type === 'long'
+              ? t.confirmDeleteLongTask
+              : deleteRequest.type === 'redrec'
+                ? t.confirmDeleteRedRecMonthlyTask
+                : t.confirmDeleteTask
+          }
           t={t}
           lang={lang}
           error={error}
           pending={pendingKey === (deleteRequest.type === 'long'
             ? `long-task-delete-${deleteRequest.id}`
-            : deleteKey(deleteRequest.id))}
+            : deleteRequest.type === 'redrec'
+              ? `redrec-task-delete-${deleteRequest.id}`
+              : deleteKey(deleteRequest.id))}
           onCancel={() => setDeleteRequest(null)}
           onConfirm={confirmDelete}
         />

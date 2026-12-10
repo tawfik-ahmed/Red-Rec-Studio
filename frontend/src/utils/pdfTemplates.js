@@ -1,4 +1,5 @@
 import { formatMoney, formatMonthLabel } from '../i18n';
+import { getLocalizedField } from './localizedFields';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -12,7 +13,12 @@ export function buildClientStatementHtml({ client, month, brandAssets, lang }) {
   const isAr = lang === 'ar';
   const dir = isAr ? 'rtl' : 'ltr';
   const monthText = formatMonthLabel(month, lang);
-  const clientName = isAr ? client.name_ar : (client.name_en || client.name_ar);
+  const clientName = isAr ? client.name_ar : (client.name_en || '—');
+  const clientCategory = getLocalizedField({
+    arabic: client.category_ar,
+    english: client.category_en,
+    legacy: client.category
+  }, lang);
   const issuedDate = new Date().toISOString().slice(0, 10);
 
   const pkgRows = [
@@ -97,8 +103,8 @@ export function buildClientStatementHtml({ client, month, brandAssets, lang }) {
       <div>
         <div style="font-size:18px;font-weight:800;">${escapeHtml(clientName)}</div>
         <div style="font-size:11px;color:#69727d;margin-top:3px;">
-          ${escapeHtml(client.category || '')}
-          ${client.phone ? ` · <bdi dir="ltr">${escapeHtml(client.phone)}</bdi>` : ''}
+          ${escapeHtml(clientCategory)}
+          ${client.phone ? ` · <bdi dir="ltr" lang="en">${escapeHtml(client.phone)}</bdi>` : ''}
         </div>
       </div>
     </div>
@@ -180,14 +186,19 @@ export function buildEmployeeSlipHtml({ employee, tasks, month, brandAssets, lan
   const isAr = lang === 'ar';
   const dir = isAr ? 'rtl' : 'ltr';
   const monthText = formatMonthLabel(month, lang);
-  const empName = isAr ? employee.name_ar : (employee.name_en || employee.name_ar);
+  const responsibilities = getLocalizedField({
+    arabic: employee.responsibilities_ar,
+    english: employee.responsibilities_en,
+    legacy: employee.responsibilities
+  }, lang);
+  const empName = isAr ? employee.name_ar : (employee.name_en || '—');
   const issuedDate = new Date().toISOString().slice(0, 10);
   const statusLabels = isAr
     ? { todo: 'جديدة', in_progress: 'قيد التنفيذ', review: 'مراجعة', delivered: 'مكتملة' }
     : { todo: 'To do', in_progress: 'In progress', review: 'In review', delivered: 'Completed' };
   const categoryLabels = isAr
-    ? { videos: 'فيديوهات', shooting: 'تصوير', content: 'محتوى', designs: 'تصميمات', stories: 'قصص', posts: 'منشورات', other: 'أخرى' }
-    : { videos: 'Videos', shooting: 'Shooting', content: 'Content', designs: 'Designs', stories: 'Stories', posts: 'Posts', other: 'Other' };
+    ? { videos: 'فيديوهات', shooting: 'تصوير', content: 'محتوى', designs: 'تصميمات', stories: 'قصص', posts: 'منشورات', other: 'أخرى', website: 'موقع إلكتروني' }
+    : { videos: 'Videos', shooting: 'Shooting', content: 'Content', designs: 'Designs', stories: 'Stories', posts: 'Posts', other: 'Other', website: 'Website' };
 
   const empTasks = (tasks || []).filter((t) => Number(t.employee_id) === Number(employee.id));
   const completedTasks = empTasks.filter((task) => task.status === 'delivered').length;
@@ -196,7 +207,7 @@ export function buildEmployeeSlipHtml({ employee, tasks, month, brandAssets, lan
         .map(
           (t) => `<tr>
             <td>${escapeHtml(t.title)}</td>
-            <td>${escapeHtml(isAr ? t.client_name_ar : (t.client_name_en || t.client_name_ar || '—'))}</td>
+            <td>${escapeHtml(isAr ? t.client_name_ar : (t.client_name_en || '—'))}</td>
             <td>${escapeHtml(categoryLabels[t.category] || t.category)}</td>
             <td class="num">${escapeHtml(t.due_date || '—')}</td>
             <td>${escapeHtml(statusLabels[t.status] || t.status)}</td>
@@ -258,7 +269,7 @@ export function buildEmployeeSlipHtml({ employee, tasks, month, brandAssets, lan
       <div style="font-size:19px;font-weight:800;">${escapeHtml(empName)}</div>
       <div style="font-size:11px;color:#69727d;margin-top:3px;">${escapeHtml(employee.role)}</div>
       <div style="font-size:10px;color:#69727d;margin-top:5px;">${isAr ? 'المهام المكتملة:' : 'Completed tasks:'} ${completedTasks} / ${empTasks.length}</div>
-      ${employee.responsibilities ? `<div style="font-size:10px;color:#555;margin-top:7px;"><strong>${isAr ? 'المسؤوليات:' : 'Responsibilities:'}</strong> ${escapeHtml(employee.responsibilities)}</div>` : ''}
+      ${responsibilities ? `<div style="font-size:10px;color:#555;margin-top:7px;"><strong>${isAr ? 'المسؤوليات:' : 'Responsibilities:'}</strong> ${escapeHtml(responsibilities)}</div>` : ''}
     </div>
   </div>
 

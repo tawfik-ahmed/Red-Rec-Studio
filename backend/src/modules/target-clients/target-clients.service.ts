@@ -12,6 +12,9 @@ import { ClientsService } from '../clients/clients.service';
 import { SaveClientDto } from '../clients/dto/client.dto';
 import { PublicUser } from '../auth/auth.service';
 import { hasAdminAccess } from '../auth/models/user.schema';
+import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
+import { TranslationService } from '../common/translation.service';
+import { Employee, EmployeeDocument } from '../employees/models/employee.schema';
 import { CreateTargetClientDto } from './dto/target-client.dto';
 import {
   TargetClient,
@@ -24,8 +27,11 @@ export class TargetClientsService {
   constructor(
     @InjectModel(TargetClient.name)
     private readonly targetClientModel: Model<TargetClientDocument>,
+    @InjectModel(Employee.name)
+    private readonly employeeModel: Model<EmployeeDocument>,
     private readonly counterService: CounterService,
     private readonly clientsService: ClientsService,
+    private readonly translationService: TranslationService,
   ) {}
 
   findForUser(user: PublicUser) {
@@ -49,19 +55,40 @@ export class TargetClientsService {
       throw new ForbiddenException('Your account is not linked to an employee.');
     }
 
+    const phone = normalizeEgyptianMobilePhone(payload.phone || '');
+    const employeeRecord = await this.employeeModel
+      .findById(employee.mongoId)
+      .select('name_ar name_en')
+      .lean();
+    const legacyCategory = payload.category?.trim() || '';
+    const legacyCategoryIsArabic = /[\u0600-\u06FF]/.test(legacyCategory);
+    const categoryEnglish =
+      payload.category_en?.trim() ||
+      (!payload.category_ar && !legacyCategoryIsArabic ? legacyCategory : '');
+    const categoryArabic =
+      payload.category_ar?.trim() ||
+      (categoryEnglish
+        ? await this.translationService.englishToArabic(categoryEnglish)
+        : legacyCategoryIsArabic
+          ? legacyCategory
+          : '');
     const id = await this.counterService.nextId('target_clients');
     const targetClient = await this.targetClientModel.create({
       id,
       name_ar: payload.name_ar.trim(),
       name_en: payload.name_en?.trim() || '',
-      category: payload.category?.trim() || '',
+      category: categoryEnglish || categoryArabic,
+      category_ar: categoryArabic,
+      category_en: categoryEnglish,
+      phone,
       notes: payload.notes?.trim() || '',
       instagram_url: payload.instagram_url?.trim() || '',
       facebook_url: payload.facebook_url?.trim() || '',
       status: TargetClientStatus.PENDING,
       submitted_by_employee: new Types.ObjectId(employee.mongoId),
       submitted_by_employee_id: employee.id,
-      submitted_by_employee_name: user.displayName,
+      submitted_by_employee_name: employeeRecord?.name_ar || user.displayName,
+      submitted_by_employee_name_en: employeeRecord?.name_en || '',
     });
 
     return targetClient.toObject();
@@ -74,11 +101,12 @@ export class TargetClientsService {
       throw new ConflictException('Only pending target clients can be approved.');
     }
 
-    const phone = payload.phone?.trim() || '';
-    if (phone) await this.clientsService.assertPhoneAvailable(phone);
-
     const client = await this.clientsService.saveClient(
-      { ...payload, id: null },
+      {
+        ...payload,
+        phone: payload.phone?.trim() || targetClient.phone || '',
+        id: null,
+      },
       month,
     );
 

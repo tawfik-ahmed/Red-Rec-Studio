@@ -18,6 +18,12 @@ export class Client {
   category: string;
 
   @Prop({ type: String, default: '' })
+  category_ar: string;
+
+  @Prop({ type: String, default: '' })
+  category_en: string;
+
+  @Prop({ type: String, default: '' })
   logo_url: string;
 
   @Prop({ type: String, default: '' })

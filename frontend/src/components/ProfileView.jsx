@@ -15,6 +15,7 @@ import {
 import { formatMoney, formatMonthLabel } from '../i18n';
 import { LoadingSpinner } from './LoadingSpinner';
 import { useApiAction } from '../hooks/useApiAction';
+import { getLocalizedField } from '../utils/localizedFields';
 
 function SalaryCard({ label, value, t, emphasis = false }) {
   return (
@@ -40,7 +41,7 @@ function TaskList({ tasks, t, lang, emptyLabel }) {
             <p className="truncate text-sm font-bold">{task.title}</p>
             <p className="mt-1 text-xs opacity-60">
               {t[task.category] || task.category || '—'}
-              {task.client_name_ar && ` · ${lang === 'ar' ? task.client_name_ar : task.client_name_en || task.client_name_ar}`}
+              {task.client_name_ar && ` · ${lang === 'ar' ? task.client_name_ar : task.client_name_en || '—'}`}
             </p>
           </div>
           <span className="shrink-0 rounded-full bg-black/5 px-3 py-1 text-xs font-bold dark:bg-white/5">
@@ -67,13 +68,16 @@ export function ProfileView({
   onLogout
 }) {
   const { pendingKey, error, run } = useApiAction();
+  const canSeeSalary = user.role === 'admin' || user.role === 'owner';
   const [phoneDraft, setPhoneDraft] = useState(employee?.phone || '');
   const [editingPhone, setEditingPhone] = useState(false);
   const name = employee
     ? lang === 'ar'
       ? employee.name_ar
-      : employee.name_en || employee.name_ar
-    : user.displayName;
+      : employee.name_en || '—'
+    : lang === 'ar'
+      ? user.displayName
+      : user.username;
   const employeeTasks = employee
     ? tasks.filter((task) => Number(task.employee_id) === Number(employee.id))
     : [];
@@ -129,7 +133,7 @@ export function ProfileView({
               {t.removePhoto}
             </button>
           )}
-          {employee && (
+          {employee && canSeeSalary && (
             <button
               type="button"
               disabled={pendingPdfAction !== null}
@@ -196,13 +200,15 @@ export function ProfileView({
                       maxLength={32}
                       onChange={(event) => setPhoneDraft(event.target.value)}
                       dir="ltr"
+                      lang="en"
                       className="min-w-0 flex-1 rounded-lg border border-[#D3CCC7]/25 bg-black/5 px-2.5 py-1.5 text-sm outline-none focus:border-[#EF0606] dark:bg-white/5"
                     />
                     <button
                       type="button"
                       disabled={pendingKey === 'phone-update'}
                       onClick={() => run('phone-update', async () => {
-                        await onUpdatePhone(phoneDraft);
+                        const updated = await onUpdatePhone(phoneDraft);
+                        if (updated === false) return;
                         setEditingPhone(false);
                       })}
                       aria-label={t.save}
@@ -226,7 +232,7 @@ export function ProfileView({
                     </button>
                   </div>
                 ) : (
-                  <p className="mt-2 font-bold" dir="ltr">{employee.phone || '—'}</p>
+                  <p className="mt-2 font-bold" dir="ltr" lang="en">{employee.phone || '—'}</p>
                 )}
               </div>
               <div className="bento-card p-4">
@@ -237,14 +243,24 @@ export function ProfileView({
               </div>
               </section>
 
-              {employee.responsibilities && (
+              {getLocalizedField({
+                arabic: employee.responsibilities_ar,
+                english: employee.responsibilities_en,
+                legacy: employee.responsibilities
+              }, lang) && (
               <section className="bento-card p-5">
                 <h2 className="text-sm font-black">{t.responsibilities}</h2>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed opacity-80">{employee.responsibilities}</p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed opacity-80">
+                  {getLocalizedField({
+                    arabic: employee.responsibilities_ar,
+                    english: employee.responsibilities_en,
+                    legacy: employee.responsibilities
+                  }, lang)}
+                </p>
               </section>
               )}
 
-              <section className="bento-card p-5 sm:p-6">
+              {canSeeSalary && <section className="bento-card p-5 sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-black">{t.mySalary}</h2>
@@ -260,7 +276,7 @@ export function ProfileView({
                 <SalaryCard label={t.paidSalary} value={employee.paid_amount} t={t} />
                 <SalaryCard label={t.remainingSalary} value={employee.remaining_salary} t={t} />
               </div>
-              </section>
+              </section>}
             </div>
 
             <section dir={lang === 'ar' ? 'rtl' : 'ltr'} className="bento-card space-y-5 p-5 sm:p-6">

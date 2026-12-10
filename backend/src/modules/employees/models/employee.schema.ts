@@ -26,6 +26,12 @@ export class Employee {
   @Prop({ type: String, default: '' })
   responsibilities: string;
 
+  @Prop({ type: String, default: '' })
+  responsibilities_ar: string;
+
+  @Prop({ type: String, default: '' })
+  responsibilities_en: string;
+
   @Prop({ type: String, default: '#EF0606' })
   avatar_color: string;
 

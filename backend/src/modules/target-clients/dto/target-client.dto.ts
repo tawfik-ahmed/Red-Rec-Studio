@@ -26,6 +26,21 @@ export class CreateTargetClientDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(80)
+  category_ar?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  category_en?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(2000)
   notes?: string;
 

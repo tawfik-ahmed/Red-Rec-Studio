@@ -37,6 +37,9 @@ export const TRANSLATIONS = {
     targetNameArabic: 'اسم العميل بالعربية',
     targetNameEnglish: 'اسم العميل بالإنجليزية',
     targetCategory: 'التصنيف',
+    targetPhone: 'رقم الهاتف',
+    invalidEgyptianPhone: 'من فضلك أدخل رقم هاتف محمول مصري صحيح.',
+    translationFailed: 'تعذرت الترجمة التلقائية. حاول مرة أخرى لاحقاً.',
     targetNotes: 'ملاحظات المقابلة',
     instagramLink: 'رابط إنستغرام',
     facebookLink: 'رابط فيسبوك',
@@ -132,6 +135,8 @@ export const TRANSLATIONS = {
 
     // Dashboard sections
     revenueTrend: 'تطور التحصيل (آخر 6 شهور)',
+    analyticsTrend: 'اتجاه المؤشرات',
+    monthlyTaskProgress: 'إنجاز المهام هذا الشهر',
     collectedLegend: 'المحصّل',
     expectedLegend: 'المستهدف',
     packagesProgress: 'إنجاز الباقات هذا الشهر',
@@ -148,6 +153,8 @@ export const TRANSLATIONS = {
     stories: 'ستوريهات',
     posts: 'بوستات',
     other: 'أخرى',
+    website: 'تطوير مواقع',
+    websiteProgressPercent: 'نسبة إنجاز الموقع',
 
     // Clients
     all: 'الكل',
@@ -177,6 +184,7 @@ export const TRANSLATIONS = {
     confirmDeleteEmp: 'هل أنت متأكد من حذف هذا الموظف وحسابه المرتبط إن وجد؟',
     confirmDeleteTask: 'هل أنت متأكد من حذف هذه المهمة؟',
     confirmDeleteLongTask: 'هل أنت متأكد من حذف هذه المهمة الشهرية؟',
+    confirmDeleteRedRecMonthlyTask: 'هل أنت متأكد من حذف هدف Red-Rec الشهري؟',
     confirmDeletePayment: 'هل أنت متأكد من حذف هذه الدفعة؟',
     noPaymentsYet: 'لا توجد دفعات مسجلة لهذا الشهر بعد',
 
@@ -231,6 +239,17 @@ export const TRANSLATIONS = {
     goalDeleteFailed: 'تعذر حذف المهمة الشهرية.',
     noLongTasks: 'لا توجد مهام شهرية لهذا الشهر.',
     monthlyGoalReadOnly: 'يمكن للمسؤول تعديل تقدم هذه المهمة.',
+    redRecMonthlyTasks: 'مهام Red-Rec الشهرية',
+    addRedRecMonthlyTask: 'إضافة هدف شهري',
+    editRedRecMonthlyTask: 'تعديل الهدف الشهري',
+    redRecMonthlyTaskDescription: 'أهداف الشركة لهذا الشهر، ويتحدث تقدمها تلقائياً من مهام العملاء المرتبطة.',
+    noRedRecMonthlyTasks: 'لا توجد أهداف شهرية لـ Red-Rec لهذا الشهر.',
+    progressMode: 'طريقة احتساب التقدم',
+    countProgress: 'عدد منجز',
+    percentageProgress: 'نسبة مئوية',
+    goalDescription: 'وصف الهدف',
+    linkedTaskCount: 'مهام عميل مرتبطة',
+    salaryAdminOnly: 'بيانات الرواتب متاحة للمسؤولين فقط.',
 
     // Modals
     save: 'حفظ',
@@ -289,6 +308,9 @@ export const TRANSLATIONS = {
     targetNameArabic: 'Client name (Arabic)',
     targetNameEnglish: 'Client name (English)',
     targetCategory: 'Category',
+    targetPhone: 'Phone number',
+    invalidEgyptianPhone: 'Please enter a valid Egyptian mobile number.',
+    translationFailed: 'Automatic translation failed. Please try again later.',
     targetNotes: 'Interview notes',
     instagramLink: 'Instagram link',
     facebookLink: 'Facebook link',
@@ -382,6 +404,8 @@ export const TRANSLATIONS = {
     addEmployee: 'New Member',
 
     revenueTrend: 'Collection Trend (Last 6 Months)',
+    analyticsTrend: 'Analytics trend',
+    monthlyTaskProgress: 'Monthly task completion',
     collectedLegend: 'Collected',
     expectedLegend: 'Target',
     packagesProgress: 'Monthly Package Completion',
@@ -397,6 +421,8 @@ export const TRANSLATIONS = {
     stories: 'Stories',
     posts: 'Posts',
     other: 'Other',
+    website: 'Website development',
+    websiteProgressPercent: 'Website progress',
 
     all: 'All',
     active: 'Active',
@@ -425,6 +451,7 @@ export const TRANSLATIONS = {
     confirmDeleteEmp: 'Are you sure you want to delete this employee and any linked account?',
     confirmDeleteTask: 'Are you sure you want to delete this task?',
     confirmDeleteLongTask: 'Are you sure you want to delete this monthly goal?',
+    confirmDeleteRedRecMonthlyTask: 'Are you sure you want to delete this Red-Rec monthly goal?',
     confirmDeletePayment: 'Are you sure you want to delete this payment?',
     noPaymentsYet: 'No payments recorded for this month yet',
 
@@ -477,6 +504,17 @@ export const TRANSLATIONS = {
     goalDeleteFailed: 'Unable to delete the monthly goal.',
     noLongTasks: 'No monthly goals for this month.',
     monthlyGoalReadOnly: 'An admin manages progress for this goal.',
+    redRecMonthlyTasks: 'Red-Rec monthly goals',
+    addRedRecMonthlyTask: 'Add monthly goal',
+    editRedRecMonthlyTask: 'Edit monthly goal',
+    redRecMonthlyTaskDescription: 'Company goals for this month; progress updates automatically from matching client tasks.',
+    noRedRecMonthlyTasks: 'No Red-Rec goals for this month.',
+    progressMode: 'Progress measurement',
+    countProgress: 'Completed count',
+    percentageProgress: 'Percentage',
+    goalDescription: 'Goal description',
+    linkedTaskCount: 'Linked client tasks',
+    salaryAdminOnly: 'Salary information is only available to admins.',
 
     save: 'Save',
     cancel: 'Cancel',

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { TRANSLATIONS, formatMonthLabel } from './i18n';
+import { ACCENT_PALETTES } from './accentPalettes';
 import { DashboardView } from './components/DashboardView';
 import { ClientsView } from './components/ClientsView';
 import { TeamView } from './components/TeamView';
@@ -30,7 +31,8 @@ import {
   EmployeeModal,
   SalaryModal,
   TaskModal,
-  LongTaskModal
+  LongTaskModal,
+  RedRecMonthlyTaskModal
 } from './components/Modals';
 import { buildClientStatementHtml, buildEmployeeSlipHtml } from './utils/pdfTemplates';
 import { LoadingSpinner } from './components/LoadingSpinner';
@@ -38,6 +40,7 @@ import { AdminAccountsPage, LoginScreen } from './components/AuthViews';
 import { ProfileView } from './components/ProfileView';
 import { TargetClientsView } from './components/TargetClientsView';
 import { useApiAction } from './hooks/useApiAction';
+import { isInvalidEgyptianPhoneError } from './utils/phoneErrors';
 
 function getCurrentMonth() {
   const now = new Date();
@@ -68,14 +71,6 @@ const PATH_TABS = Object.fromEntries(
   Object.entries(TAB_ROUTES).map(([tab, route]) => [route, tab])
 );
 
-const ACCENT_PALETTES = [
-  { id: 'red', color: '#ef0606', labelKey: 'accentRed' },
-  { id: 'blue', color: '#2685f6', labelKey: 'accentBlue' },
-  { id: 'teal', color: '#0caa9b', labelKey: 'accentTeal' },
-  { id: 'violet', color: '#8b5cf6', labelKey: 'accentViolet' },
-  { id: 'amber', color: '#e79519', labelKey: 'accentAmber' }
-];
-
 export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -92,6 +87,12 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [snapshotLoading, setSnapshotLoading] = useState(false);
   const [authUser, setAuthUser] = useState(null);
+  const currentEmployee = snapshot?.employees?.find(
+    (employee) => String(employee.id) === String(authUser?.employee?.id)
+  );
+  const currentUserDisplayName = lang === 'ar'
+    ? currentEmployee?.name_ar || authUser?.displayName || authUser?.username
+    : currentEmployee?.name_en || authUser?.username;
   const [authReady, setAuthReady] = useState(false);
   const [authUnavailable, setAuthUnavailable] = useState(false);
   const {
@@ -117,6 +118,7 @@ export default function App() {
   const [salaryModal, setSalaryModal] = useState({ open: false, employee: null });
   const [taskModal, setTaskModal] = useState({ open: false, data: null });
   const [longTaskModal, setLongTaskModal] = useState({ open: false, data: null });
+  const [redRecMonthlyTaskModal, setRedRecMonthlyTaskModal] = useState({ open: false, data: null });
 
   const t = TRANSLATIONS[lang] || TRANSLATIONS.ar;
   const isAdmin = authUser?.role === 'admin' || authUser?.role === 'owner';
@@ -329,7 +331,10 @@ export default function App() {
 
   const handleExportClientPdf = (client) => runPdfAction(`client-pdf-${client.id}`, async () => {
     const html = buildClientStatementHtml({ client, month, brandAssets, lang });
-    const safeName = (client.name_en || client.name_ar || 'client').replace(/[^a-zA-Z0-9\u0600-\u06FF-_ ]/g, '');
+    const clientFileName = lang === 'ar'
+      ? client.name_ar || 'client'
+      : client.name_en || 'client';
+    const safeName = clientFileName.replace(/[^a-zA-Z0-9\u0600-\u06FF-_ ]/g, '');
     const res = await window.redrecAPI.exportPdf({
       html,
       defaultFilename: `RedRec-${safeName}-${month}.pdf`
@@ -345,7 +350,10 @@ export default function App() {
       brandAssets,
       lang
     });
-    const safeName = (employee.name_en || employee.name_ar || 'employee').replace(/[^a-zA-Z0-9\u0600-\u06FF-_ ]/g, '');
+    const employeeFileName = lang === 'ar'
+      ? employee.name_ar || 'employee'
+      : employee.name_en || 'employee';
+    const safeName = employeeFileName.replace(/[^a-zA-Z0-9\u0600-\u06FF-_ ]/g, '');
     const res = await window.redrecAPI.exportPdf({
       html,
       defaultFilename: `RedRec-Salary-${safeName}-${month}.pdf`
@@ -465,10 +473,10 @@ export default function App() {
           <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-black text-white">
-                {(authUser.displayName || authUser.username).slice(0, 2)}
+                {(currentUserDisplayName || authUser.username).slice(0, 2)}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-white">{authUser.displayName}</p>
+                <p className="truncate text-xs font-bold text-white">{currentUserDisplayName}</p>
                 <p className="truncate text-[10px] text-white/55" dir="ltr">
                   {authUser.role === 'owner' ? t.ownerRole : authUser.role === 'admin' ? t.adminRole : t.memberRole}
                 </p>
@@ -720,6 +728,7 @@ export default function App() {
                   snapshot={snapshot}
                   t={t}
                   lang={lang}
+                  month={month}
                   isAdmin={isAdmin}
                   searchQuery={searchQuery}
                   onOpenTaskModal={(data) =>
@@ -727,6 +736,9 @@ export default function App() {
                   }
                   onOpenLongTaskModal={(data) =>
                     setLongTaskModal({ open: true, data })
+                  }
+                  onOpenRedRecMonthlyTaskModal={(data) =>
+                    setRedRecMonthlyTaskModal({ open: true, data })
                   }
                   onQuickStatusChange={async (task, status) => {
                     await window.redrecAPI.saveTask({ ...task, status });
@@ -738,6 +750,10 @@ export default function App() {
                   }}
                   onDeleteTask={async (taskId) => {
                     await window.redrecAPI.deleteTask(taskId);
+                    await loadSnapshot(month);
+                  }}
+                  onDeleteRedRecMonthlyTask={async (taskId) => {
+                    await window.redrecAPI.deleteRedRecMonthlyTask(taskId);
                     await loadSnapshot(month);
                   }}
                 />
@@ -772,9 +788,18 @@ export default function App() {
                   onExportPdf={handleExportEmployeePdf}
                   pendingPdfAction={pendingPdfAction}
                   onUpdatePhone={async (phone) => {
-                    await window.redrecAPI.updateOwnEmployeePhone(phone);
+                    try {
+                      await window.redrecAPI.updateOwnEmployeePhone(phone);
+                    } catch (phoneError) {
+                      if (isInvalidEgyptianPhoneError(phoneError)) {
+                        notify(t.invalidEgyptianPhone);
+                        return false;
+                      }
+                      throw phoneError;
+                    }
                     await loadSnapshot(month);
                     notify(t.phoneUpdated);
+                    return true;
                   }}
                   onLogout={handleLogout}
                 />
@@ -788,6 +813,8 @@ export default function App() {
                   t={t}
                   lang={lang}
                   month={month}
+                  employees={snapshot?.employees || []}
+                  onNotify={notify}
                   onClientsChanged={() => loadSnapshot(month)}
                 />
               }
@@ -802,6 +829,7 @@ export default function App() {
                     lang={lang}
                     month={month}
                     employees={snapshot.employees}
+                    onNotify={notify}
                     onAccountsChanged={() => loadSnapshot(month)}
                   />
                 ) : (
@@ -853,13 +881,25 @@ export default function App() {
         <ClientModal
           initial={clientModal.data}
           t={t}
+          lang={lang}
           onClose={() => setClientModal({ open: false, data: null })}
           onUploadPhoto={(file) => window.redrecAPI.uploadPendingPhoto('clients', file)}
           onDeletePendingPhoto={(url) =>
             window.redrecAPI.deletePendingPhoto('clients', url)
           }
           onSave={async (payload) => {
-            await window.redrecAPI.saveClient(payload, month);
+            try {
+              await window.redrecAPI.saveClient(payload, month);
+            } catch (saveError) {
+              if (isInvalidEgyptianPhoneError(saveError) && payload.phone?.trim()) {
+                notify(t.invalidEgyptianPhone);
+                return;
+              }
+              if (saveError?.status === 503) {
+                throw new Error(t.translationFailed);
+              }
+              throw saveError;
+            }
             await loadSnapshot(month);
             setClientModal({ open: false, data: null });
           }}
@@ -901,13 +941,25 @@ export default function App() {
         <EmployeeModal
           initial={employeeModal.data}
           t={t}
+          lang={lang}
           onClose={() => setEmployeeModal({ open: false, data: null })}
           onUploadPhoto={(file) => window.redrecAPI.uploadPendingPhoto('employees', file)}
           onDeletePendingPhoto={(url) =>
             window.redrecAPI.deletePendingPhoto('employees', url)
           }
           onSave={async (payload) => {
-            await window.redrecAPI.saveEmployee(payload, month);
+            try {
+              await window.redrecAPI.saveEmployee(payload, month);
+            } catch (saveError) {
+              if (isInvalidEgyptianPhoneError(saveError) && payload.phone?.trim()) {
+                notify(t.invalidEgyptianPhone);
+                return;
+              }
+              if (saveError?.status === 503) {
+                throw new Error(t.translationFailed);
+              }
+              throw saveError;
+            }
             await loadSnapshot(month);
             setEmployeeModal({ open: false, data: null });
           }}
@@ -959,6 +1011,21 @@ export default function App() {
             await window.redrecAPI.saveLongTask(payload);
             await loadSnapshot(month);
             setLongTaskModal({ open: false, data: null });
+          }}
+        />
+      )}
+
+      {redRecMonthlyTaskModal.open && (
+        <RedRecMonthlyTaskModal
+          initial={redRecMonthlyTaskModal.data}
+          month={month}
+          t={t}
+          lang={lang}
+          onClose={() => setRedRecMonthlyTaskModal({ open: false, data: null })}
+          onSave={async (payload) => {
+            await window.redrecAPI.saveRedRecMonthlyTask(payload);
+            await loadSnapshot(month);
+            setRedRecMonthlyTaskModal({ open: false, data: null });
           }}
         />
       )}

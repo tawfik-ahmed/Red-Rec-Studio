@@ -6,6 +6,7 @@ import {
   UserPlus
 } from 'lucide-react';
 import { ConfirmDialog } from './Modals';
+import { isInvalidEgyptianPhoneError } from '../utils/phoneErrors';
 
 const fieldClass =
   'w-full rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-4 py-3 text-sm outline-none transition focus:border-[#EF0606] dark:bg-white/5';
@@ -98,6 +99,7 @@ export function AdminAccountsPage({
   lang,
   month,
   employees = [],
+  onNotify = () => {},
   onAccountsChanged
 }) {
   const [users, setUsers] = useState([]);
@@ -120,7 +122,8 @@ export function AdminAccountsPage({
     employeeRole: '',
     monthly_salary: '0',
     phone: '',
-    responsibilities: ''
+    responsibilities_ar: '',
+    responsibilities_en: ''
   });
   const isOwner = user.role === 'owner';
   const isAdmin = user.role === 'admin' || isOwner;
@@ -163,7 +166,8 @@ export function AdminAccountsPage({
         role: form.employeeRole.trim(),
         monthly_salary: Number(form.monthly_salary),
         phone: form.phone.trim(),
-        responsibilities: form.responsibilities.trim()
+        responsibilities_ar: '',
+        responsibilities_en: form.responsibilities_en.trim()
       }, photo, month);
       setForm({
         username: '',
@@ -174,14 +178,25 @@ export function AdminAccountsPage({
         employeeRole: '',
         monthly_salary: '0',
         phone: '',
-        responsibilities: ''
+        responsibilities_ar: '',
+        responsibilities_en: ''
       });
       setPhoto(null);
       setMessage(t.accountCreatedSuccess);
       await loadUsers();
       await onAccountsChanged();
     } catch (createError) {
-      setError(createError instanceof Error ? createError.message : t.accountActionFailed);
+      if (isInvalidEgyptianPhoneError(createError) && form.phone.trim()) {
+        onNotify(t.invalidEgyptianPhone);
+        return;
+      }
+      setError(
+        createError?.status === 503
+          ? t.translationFailed
+          : createError instanceof Error
+            ? createError.message
+            : t.accountActionFailed
+      );
     } finally {
       setSaving(false);
     }
@@ -339,6 +354,7 @@ export function AdminAccountsPage({
                   onChange={(event) => setForm({ ...form, phone: event.target.value })}
                   className={fieldClass}
                   dir="ltr"
+                  lang="en"
                 />
               </label>
               <label className="space-y-1.5 text-xs font-bold sm:col-span-2">
@@ -346,9 +362,15 @@ export function AdminAccountsPage({
                 <textarea
                   maxLength={2000}
                   rows={2}
-                  value={form.responsibilities}
-                  onChange={(event) => setForm({ ...form, responsibilities: event.target.value })}
+                  value={form.responsibilities_en}
+                  onChange={(event) => setForm({
+                    ...form,
+                    responsibilities_en: event.target.value,
+                    responsibilities_ar: ''
+                  })}
                   className={fieldClass}
+                  dir="ltr"
+                  lang="en"
                 />
               </label>
               <label className="space-y-1.5 text-xs font-bold sm:col-span-2">
@@ -401,7 +423,7 @@ export function AdminAccountsPage({
                     const linkedEmployeeName = linkedEmployee
                       ? lang === 'ar'
                         ? linkedEmployee.name_ar
-                        : linkedEmployee.name_en || linkedEmployee.name_ar
+                          : linkedEmployee.name_en || '—'
                       : '—';
                     const linkedEmployeeRole = linkedEmployee?.role;
                     const canManage = canManageAccount(account);
@@ -413,7 +435,9 @@ export function AdminAccountsPage({
                     return (
                       <li key={account.id} className="flex items-center justify-between gap-3 py-3">
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-bold">{account.displayName}</p>
+                          <p className="truncate text-sm font-bold">
+                            {lang === 'ar' ? linkedEmployee?.name_ar || account.displayName : linkedEmployee?.name_en || account.username}
+                          </p>
                           <p className="text-xs opacity-60" dir="ltr">{account.username} · {roleLabel}</p>
                           <p className="mt-1 text-xs opacity-60">
                             {t.linkedEmployee}: {linkedEmployeeName}

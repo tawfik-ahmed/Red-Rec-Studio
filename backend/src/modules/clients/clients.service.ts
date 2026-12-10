@@ -24,6 +24,8 @@ import {
 } from './dto/client.dto';
 import { CATEGORY_TO_PROGRESS_FIELD } from '../tasks/task.constants';
 import { CloudinaryService } from '../uploads/cloudinary.service';
+import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
+import { TranslationService } from '../common/translation.service';
 
 @Injectable()
 export class ClientsService {
@@ -40,6 +42,7 @@ export class ClientsService {
     private readonly longTaskModel: Model<LongTaskDocument>,
     private readonly counterService: CounterService,
     private readonly cloudinaryService: CloudinaryService,
+    private readonly translationService: TranslationService,
   ) {}
 
   async ensureClientMonth(clientId: number, month: string): Promise<void> {
@@ -125,8 +128,15 @@ export class ClientsService {
       .lean();
   }
 
-  async assertPhoneAvailable(phone: string): Promise<void> {
-    if (await this.clientModel.exists({ phone: phone.trim() })) {
+  async assertPhoneAvailable(phone: string, excludeId?: number): Promise<void> {
+    const normalizedPhone = normalizeEgyptianMobilePhone(phone);
+    if (
+      normalizedPhone &&
+      await this.clientModel.exists({
+        phone: normalizedPhone,
+        ...(excludeId ? { id: { $ne: excludeId } } : {}),
+      })
+    ) {
       throw new ConflictException('A client with this phone number already exists.');
     }
   }
@@ -141,11 +151,27 @@ export class ClientsService {
 
   async saveClient(payload: SaveClientDto, month?: string) {
     const targetMonth = month || getCurrentMonthKey();
+    const phone = normalizeEgyptianMobilePhone(payload.phone || '');
+    await this.assertPhoneAvailable(phone, payload.id ? Number(payload.id) : undefined);
+    const legacyCategory = payload.category?.trim() || '';
+    const legacyCategoryIsArabic = /[\u0600-\u06FF]/.test(legacyCategory);
+    const categoryEnglish =
+      payload.category_en?.trim() ||
+      (!payload.category_ar && !legacyCategoryIsArabic ? legacyCategory : '');
+    const categoryArabic =
+      payload.category_ar?.trim() ||
+      (categoryEnglish
+        ? await this.translationService.englishToArabic(categoryEnglish)
+        : legacyCategoryIsArabic
+          ? legacyCategory
+          : '');
     const data = {
       name_ar: payload.name_ar,
       name_en: payload.name_en || '',
-      category: payload.category || '',
-      phone: payload.phone || '',
+      category: categoryEnglish || categoryArabic,
+      category_ar: categoryArabic,
+      category_en: categoryEnglish,
+      phone,
       monthly_fee: Number(payload.monthly_fee || 0),
       pkg_videos: Number(payload.pkg_videos || 0),
       pkg_shooting: Number(payload.pkg_shooting || 0),
