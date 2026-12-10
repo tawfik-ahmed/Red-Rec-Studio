@@ -25,6 +25,7 @@ import {
 import { Roles } from '../auth/auth.decorators';
 import { AuthenticatedRequest } from '../auth/auth.guard';
 import { UserRole } from '../auth/models/user.schema';
+import { MAX_IMAGE_FILE_SIZE_BYTES } from '../uploads/photo.constants';
 
 @Controller('employees')
 export class EmployeesController {
@@ -35,7 +36,7 @@ export class EmployeesController {
   @UseInterceptors(
     FileInterceptor('photo', {
       storage: memoryStorage(),
-      limits: { fileSize: 5 * 1024 * 1024 },
+      limits: { fileSize: MAX_IMAGE_FILE_SIZE_BYTES },
     }),
   )
   createWithAccount(

@@ -16,6 +16,7 @@ import { memoryStorage } from 'multer';
 import { UploadsService } from './uploads.service';
 import { Roles } from '../auth/auth.decorators';
 import { UserRole } from '../auth/models/user.schema';
+import { MAX_IMAGE_FILE_SIZE_BYTES } from './photo.constants';
 
 @Controller('uploads')
 export class UploadsController {
@@ -26,7 +27,7 @@ export class UploadsController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
-      limits: { fileSize: 5 * 1024 * 1024 },
+      limits: { fileSize: MAX_IMAGE_FILE_SIZE_BYTES },
     }),
   )
   uploadPendingPhoto(
@@ -50,7 +51,7 @@ export class UploadsController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
-      limits: { fileSize: 5 * 1024 * 1024 },
+      limits: { fileSize: MAX_IMAGE_FILE_SIZE_BYTES },
     }),
   )
   uploadPhoto(

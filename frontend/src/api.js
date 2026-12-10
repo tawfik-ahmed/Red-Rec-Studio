@@ -2,6 +2,11 @@ import { TRANSLATIONS } from './i18n';
 
 const API_BASE = '/api';
 
+async function compressPhoto(file) {
+  const { compressImage } = await import('./utils/imageCompression');
+  return compressImage(file);
+}
+
 function getPhotoAction(path, options) {
   const method = (options.method || 'GET').toUpperCase();
   if (path.includes('/photo')) return method === 'DELETE' ? 'remove' : 'upload';
@@ -127,8 +132,9 @@ function chooseImage() {
 }
 
 async function uploadPhoto(entity, recordId) {
-  const file = await chooseImage();
-  if (!file) return null;
+  const selectedFile = await chooseImage();
+  if (!selectedFile) return null;
+  const file = await compressPhoto(selectedFile);
   const formData = new FormData();
   formData.append('file', file);
   const result = await request(`/uploads/${entity}/${recordId}/photo`, {
@@ -139,8 +145,9 @@ async function uploadPhoto(entity, recordId) {
 }
 
 async function uploadPendingPhoto(entity, file) {
+  const compressedFile = await compressPhoto(file);
   const formData = new FormData();
-  formData.append('file', file);
+  formData.append('file', compressedFile);
   const result = await request(`/uploads/${entity}/photo`, {
     method: 'POST',
     body: formData
@@ -233,16 +240,18 @@ export const redrecAPI = {
   getCurrentUser: () => request('/auth/me'),
   listUsers: () => request('/auth/users'),
   createEmployeeAccount: (payload, photo, month) => {
-    const formData = new FormData();
-    Object.entries(payload).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) formData.append(key, String(value));
-    });
-    if (photo) formData.append('photo', photo);
-    const query = month ? `?month=${encodeURIComponent(month)}` : '';
-    return request(`/employees/with-account${query}`, {
-      method: 'POST',
-      body: formData
-    });
+    return (async () => {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) formData.append(key, String(value));
+      });
+      if (photo) formData.append('photo', await compressPhoto(photo));
+      const query = month ? `?month=${encodeURIComponent(month)}` : '';
+      return request(`/employees/with-account${query}`, {
+        method: 'POST',
+        body: formData
+      });
+    })();
   },
   listTargetClients: () => request('/target-clients'),
   createTargetClient: (payload) =>

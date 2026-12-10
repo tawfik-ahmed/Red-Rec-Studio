@@ -9,6 +9,7 @@
     "preview": "vite preview --config vite.config.mjs"
   },
   "dependencies": {
+    "browser-image-compression": "^2.0.2",
     "html2pdf.js": "^0.14.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

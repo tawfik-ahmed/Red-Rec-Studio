@@ -5,6 +5,7 @@ import { Model } from 'mongoose';
 import { Client, ClientDocument } from '../clients/models/client.schema';
 import { Employee, EmployeeDocument } from '../employees/models/employee.schema';
 import { CloudinaryService } from './cloudinary.service';
+import { MAX_IMAGE_FILE_SIZE_BYTES } from './photo.constants';
 
 type UploadEntity = 'clients' | 'employees';
 
@@ -88,6 +89,9 @@ export class UploadsService {
 
   private validatePhoto(file: Express.Multer.File): void {
     if (!file) throw new BadRequestException('No file uploaded');
+    if (file.size > MAX_IMAGE_FILE_SIZE_BYTES) {
+      throw new BadRequestException('Photo must be 1 MB or smaller');
+    }
     if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       throw new BadRequestException('Only PNG, JPEG, WebP, or SVG images are allowed');
     }

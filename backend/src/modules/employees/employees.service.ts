@@ -24,6 +24,7 @@ import { Employee, EmployeeDocument } from './models/employee.schema';
 import { CloudinaryService } from '../uploads/cloudinary.service';
 import { AuthService, PublicUser } from '../auth/auth.service';
 import { normalizeEgyptianMobilePhone } from './phone.utils';
+import { MAX_IMAGE_FILE_SIZE_BYTES } from '../uploads/photo.constants';
 
 const ALLOWED_EMPLOYEE_IMAGE_TYPES = new Set([
   'image/jpeg',
@@ -149,10 +150,15 @@ export class EmployeesService {
     file?: Express.Multer.File,
     month?: string,
   ) {
-    if (file && !ALLOWED_EMPLOYEE_IMAGE_TYPES.has(file.mimetype)) {
-      throw new BadRequestException(
-        'Only PNG, JPEG, WebP, or SVG images are allowed.',
-      );
+    if (file) {
+      if (file.size > MAX_IMAGE_FILE_SIZE_BYTES) {
+        throw new BadRequestException('Photo must be 1 MB or smaller.');
+      }
+      if (!ALLOWED_EMPLOYEE_IMAGE_TYPES.has(file.mimetype)) {
+        throw new BadRequestException(
+          'Only PNG, JPEG, WebP, or SVG images are allowed.',
+        );
+      }
     }
 
     const employee = await this.saveEmployee(
