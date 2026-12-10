@@ -325,9 +325,8 @@ export function TargetClientsView({
                   )}
 
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs opacity-60">
-                    {isAdmin && <span>{t.submittedBy}: {submittedBy}</span>}
+                    <span>{t.submittedBy}: {submittedBy}</span>
                     <span>{t.submittedAt}: {formatDate(target.created_at, lang)}</span>
-                    {target.client_id && <span>{t.linkedClient}: #{target.client_id}</span>}
                   </div>
 
                   {isAdmin && target.status === 'pending' && (

@@ -472,8 +472,16 @@ export default function App() {
 
           <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-black text-white">
-                {(currentUserDisplayName || authUser.username).slice(0, 2)}
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/10 text-xs font-black text-white">
+                {(currentEmployee?.photo_url || authUser.employee?.photo_url) ? (
+                  <img
+                    src={currentEmployee?.photo_url || authUser.employee.photo_url}
+                    alt={currentUserDisplayName || authUser.username}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  (currentUserDisplayName || authUser.username).slice(0, 2)
+                )}
               </div>
               <div className="min-w-0">
                 <p className="truncate text-xs font-bold text-white">{currentUserDisplayName}</p>
@@ -634,8 +642,6 @@ export default function App() {
                   onOpenTaskModal={(data) =>
                     setTaskModal({ open: true, data })
                   }
-                  onBackup={handleBackup}
-                  isBackingUp={pendingAppAction === 'backup'}
                 />
               }
             />

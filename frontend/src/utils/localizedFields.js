@@ -3,10 +3,14 @@ function containsArabic(value) {
 }
 
 export function getLocalizedField({ arabic, english, legacy }, lang) {
-  const selected = lang === 'ar' ? arabic : english;
-  if (selected?.trim()) return selected;
-  if (!legacy?.trim()) return '';
-  return containsArabic(legacy) === (lang === 'ar') ? legacy : '';
+  const isArabic = lang === 'ar';
+  const candidates = isArabic
+    ? [arabic, english, legacy]
+    : [english, arabic, legacy];
+  const localized = candidates.find(
+    (value) => value?.trim() && containsArabic(value) === isArabic
+  );
+  return localized || candidates.find((value) => value?.trim()) || '';
 }
 
 export function splitLegacyField(value) {

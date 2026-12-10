@@ -9,7 +9,7 @@ export function SplineChart({ data = [], lang = 'ar', shapeOnly = false }) {
   const padY = 26;
 
   const maxVal = Math.max(
-    shapeOnly ? 100 : 10000,
+    10000,
     ...data.map((d) => Math.max(Number(d.expected || 0), Number(d.collected || 0)))
   );
 

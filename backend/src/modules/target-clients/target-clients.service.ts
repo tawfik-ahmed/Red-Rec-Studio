@@ -38,15 +38,7 @@ export class TargetClientsService {
     if (hasAdminAccess(user.role)) {
       return this.targetClientModel.find().sort({ created_at: -1, id: -1 }).lean();
     }
-
-    const employee = user.employee;
-    if (!employee) {
-      throw new ForbiddenException('Your account is not linked to an employee.');
-    }
-    return this.targetClientModel
-      .find({ submitted_by_employee: new Types.ObjectId(employee.mongoId) })
-      .sort({ created_at: -1, id: -1 })
-      .lean();
+    return this.targetClientModel.find().sort({ created_at: -1, id: -1 }).lean();
   }
 
   async create(payload: CreateTargetClientDto, user: PublicUser) {

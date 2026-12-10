@@ -4,7 +4,6 @@ import {
   CreditCard,
   UserPlus,
   CheckSquare,
-  Download,
   Video,
   Camera,
   Lightbulb,
@@ -21,7 +20,6 @@ import {
 import { formatMoney, formatMonthLabel } from '../i18n';
 import { SplineChart } from './SplineChart';
 import { ProgressRing } from './ProgressRing';
-import { LoadingSpinner } from './LoadingSpinner';
 import { getLocalizedField } from '../utils/localizedFields';
 
 const PACKAGE_META = [
@@ -41,8 +39,6 @@ export function DashboardView({
   onOpenPaymentModal,
   onOpenClientModal,
   onOpenTaskModal,
-  onBackup,
-  isBackingUp = false,
   isAdmin,
   viewerEmployeeId
 }) {
@@ -122,7 +118,7 @@ export function DashboardView({
             </div>
 
             {/* PayPal-style High-Contrast Action Pills */}
-            {isAdmin && <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {isAdmin && <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <button
                 onClick={() => onOpenPaymentModal(null)}
                 className="flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-[#EFEEE8] px-3 py-3 text-xs font-bold text-[#000000] transition hover:scale-[1.02] hover:bg-white cursor-pointer"
@@ -143,19 +139,6 @@ export function DashboardView({
               >
                 <CheckSquare className="h-4 w-4" />
                 <span>{t.addTask}</span>
-              </button>
-              <button
-                type="button"
-                disabled={isBackingUp}
-                onClick={onBackup}
-                className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/10 px-3 py-3 text-xs font-bold text-[#EFEEE8] transition hover:bg-white/15 disabled:opacity-60 cursor-pointer"
-              >
-                {isBackingUp ? (
-                  <LoadingSpinner className="h-4 w-4" />
-                ) : (
-                  <Download className="h-4 w-4" />
-                )}
-                <span>{t.backupBtn}</span>
               </button>
             </div>}
               </>

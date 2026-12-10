@@ -25,7 +25,7 @@ export interface PublicUser {
   username: string;
   displayName: string;
   role: UserRole;
-  employee: { mongoId: string; id: number } | null;
+  employee: { mongoId: string; id: number; photo_url?: string } | null;
   createdAt: Date;
 }
 
@@ -69,7 +69,7 @@ export class AuthService {
     const user = await this.userModel
       .findOne({ username })
       .select("+passwordHash +passwordSalt")
-      .populate("employee", "id")
+      .populate("employee", "id photo_url")
       .exec();
     if (!user) throw new UnauthorizedException("Invalid username or password.");
 
@@ -125,7 +125,7 @@ export class AuthService {
 
     const user = await this.userModel
       .findById(payload.sub)
-      .populate("employee", "id")
+      .populate("employee", "id photo_url")
       .exec();
     return user ? this.toPublicUser(user) : null;
   }
@@ -341,6 +341,7 @@ export class AuthService {
         ? {
             mongoId: String(user.employee._id),
             id: user.employee.id,
+            photo_url: user.employee.photo_url || '',
           }
         : null;
     return {
