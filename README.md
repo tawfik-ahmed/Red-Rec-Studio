@@ -25,13 +25,19 @@ The app is split into a React/Vite frontend in `frontend/` and a NestJS/MongoDB 
 
 To build for production, run `npm --prefix frontend run build` and `npm --prefix backend run build`, then start the API with `npm --prefix backend run start:prod`. It serves the app and API from `http://localhost:3001`.
 
+## Production security
+
+Use Node.js `20.19.x`, `22.12+`, or `24+`. Set `NODE_ENV=production`, configure `CORS_ORIGIN` as a comma-separated list of exact frontend origins (never `*`), and terminate public traffic over HTTPS. Production MongoDB connections require TLS. Session cookies are always `Secure`, `HttpOnly`, and `SameSite=Lax`; do not serve the application over plain HTTP. The API applies Helmet security headers, validates origins on state-changing browser requests, and rate-limits API traffic and login attempts.
+
+Use a unique, private `AUTH_TOKEN_SECRET` per deployment. Configure MongoDB and Cloudinary credentials through environment variables, not frontend settings. Database backups, access controls, retention, and restore testing must be configured and verified in the hosting environment; this repository does not provision them.
+
 Backend features are organized under `backend/src/modules/`; each feature owns its controllers, services, DTOs, and database models.
 
 Tasks support one-off assignments and monthly long-task goals. Long goals are stored separately in `long_tasks`, assigned to a client and team member, and scoped to the currently selected month. Admins and owners set the target and manually update the completed count; team members can view progress but cannot edit it. Monthly salary records, client payments/progress, and tasks are likewise scoped to their selected month.
 
 Authorization roles are `member`, `admin`, and `owner`. Owners can transfer ownership to another account from the Accounts page; the previous owner is demoted to admin, after which the new owner can delete that account if needed. Owner accounts cannot be deleted while they hold the owner role. Owners can manage members and admins, including demoting admins to members. Admins can create members/admins, manage members, and promote members to admin, but cannot change or delete existing admin or owner accounts.
 
-All API routes require a signed-in account except `POST /api/auth/login` and `POST /api/auth/logout`. Login sets an eight-hour HttpOnly session cookie; the token is not returned in the response body or exposed to frontend JavaScript. Logout clears the cookie on the server. Passwords are stored as salted scrypt hashes. Members have read-only workspace access except for submitting target clients and editing their own phone number and photo. Members can see salary details only for the employee linked to their account. Admins and owners can review target clients, change workspace data, and manage accounts subject to the role hierarchy above.
+All API routes require a signed-in account except `POST /api/auth/login` and `POST /api/auth/logout`. Login sets an eight-hour Secure, HttpOnly, SameSite=Lax session cookie; the token is not returned in the response body or exposed to frontend JavaScript. Login attempts are rate-limited. Logout clears the cookie on the server. Passwords are stored as salted scrypt hashes. Members have read-only workspace access except for submitting target clients and editing their own phone number and photo. Members can see salary details only for the employee linked to their account. Admins and owners can review target clients, change workspace data, and manage accounts subject to the role hierarchy above.
 
 Team members submit potential clients from the Target Clients page. Submissions are stored in the separate `target_clients` collection with the submitter's employee reference and a `pending`, `approved`, or `declined` status. Members see only their own submissions; admins see and review all. Approving opens the regular client form; the client is created and linked to the submission after the admin completes it. Existing client phone numbers are checked for duplicates during approval.
 

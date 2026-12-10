@@ -3,14 +3,16 @@ import {
   Controller,
   Delete,
   Get,
-  Patch,
+  Logger,
   Param,
+  Patch,
   Post,
   Req,
   Res,
+  UnauthorizedException,
 } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
-import { Response } from "express";
+import { Throttle } from "@nestjs/throttler";
+import { Request, Response } from "express";
 import { AuthenticatedRequest } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { Public, Roles } from "./auth.decorators";
@@ -19,20 +21,32 @@ import { UserRole } from "./models/user.schema";
 
 @Controller("auth")
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-    private readonly configService: ConfigService,
-  ) {}
+  private readonly logger = new Logger(AuthController.name);
+
+  constructor(private readonly authService: AuthService) {}
 
   @Public()
   @Post("login")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async login(
     @Body() body: LoginDto,
     @Res({ passthrough: true }) response: Response,
+    @Req() request: Request,
   ) {
-    const { accessToken, user } = await this.authService.login(body);
-    response.cookie("redrec_session", accessToken, this.sessionCookieOptions());
-    return user;
+    try {
+      const { accessToken, user } = await this.authService.login(body);
+      response.cookie(
+        "redrec_session",
+        accessToken,
+        this.sessionCookieOptions(),
+      );
+      return user;
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        this.logger.warn(`Failed login attempt from ${request.ip}`);
+      }
+      throw error;
+    }
   }
 
   @Public()
@@ -77,7 +91,7 @@ export class AuthController {
   private sessionCookieOptions() {
     return {
       httpOnly: true,
-      secure: this.configService.get<string>("NODE_ENV") === "production",
+      secure: true,
       sameSite: "lax" as const,
       path: "/",
       maxAge: 8 * 60 * 60 * 1000,
