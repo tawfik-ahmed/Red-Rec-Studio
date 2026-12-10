@@ -6,6 +6,7 @@ import { CounterService } from '../common/counter.service';
 import { getCurrentMonthKey, stripMongoMeta } from '../common/date.utils';
 import { EmployeesService } from '../employees/employees.service';
 import { SettingsService } from '../settings/settings.service';
+import { WorkCategoriesService } from '../settings/work-categories.service';
 import { LongTasksService } from '../tasks/long-tasks.service';
 import { TasksService } from '../tasks/tasks.service';
 import { RedRecMonthlyTasksService } from '../tasks/redrec-monthly-tasks.service';
@@ -21,6 +22,7 @@ export class DashboardService {
     private readonly longTasksService: LongTasksService,
     private readonly redRecMonthlyTasksService: RedRecMonthlyTasksService,
     private readonly settingsService: SettingsService,
+    private readonly workCategoriesService: WorkCategoriesService,
     private readonly counterService: CounterService,
   ) {}
 
@@ -54,6 +56,7 @@ export class DashboardService {
       tasksDocs,
       longTasksDocs,
       settingsDocs,
+      workCategories,
     ] = await Promise.all([
       this.clientsService.findAll(),
       this.clientsService.findProgressForMonth(targetMonth),
@@ -63,6 +66,7 @@ export class DashboardService {
       this.tasksService.findForMonth(targetMonth),
       this.longTasksService.findForMonth(targetMonth),
       this.settingsService.findAll(),
+      this.workCategoriesService.findAll(),
     ]);
 
     const progressByClient = new Map<number, any>();
@@ -248,6 +252,7 @@ export class DashboardService {
       payments: isAdmin ? payments : [],
       trend: visibleTrend,
       settings,
+      work_categories: workCategories,
     };
   }
 
@@ -342,6 +347,7 @@ export class DashboardService {
       tasks,
       redRecMonthlyTasks,
       settings,
+      workCategories,
       counters,
     ] = await Promise.all([
       this.clientsService.findAll(),
@@ -352,6 +358,7 @@ export class DashboardService {
       this.tasksService.findAll(),
       this.redRecMonthlyTasksService.findAll(),
       this.settingsService.findAll(),
+      this.workCategoriesService.findAll(),
       this.counterService.findAll(),
     ]);
 
@@ -373,6 +380,7 @@ export class DashboardService {
           stripMongoMeta(doc),
         ),
         settings: settings.map((doc) => stripMongoMeta(doc)),
+        work_categories: workCategories,
         counters,
       },
     };

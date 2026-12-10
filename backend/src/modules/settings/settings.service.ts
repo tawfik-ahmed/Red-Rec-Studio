@@ -20,4 +20,8 @@ export class SettingsService {
       { upsert: true },
     );
   }
+
+  async deleteSetting(key: string): Promise<void> {
+    await this.settingModel.deleteOne({ key });
+  }
 }

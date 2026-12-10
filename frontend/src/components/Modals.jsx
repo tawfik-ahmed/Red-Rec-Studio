@@ -4,6 +4,9 @@ import { formatMoney, formatMonthLabel } from '../i18n';
 import { LoadingSpinner } from './LoadingSpinner';
 import { useApiAction } from '../hooks/useApiAction';
 import { splitLegacyField } from '../utils/localizedFields';
+import {
+  responsibilityFields
+} from '../utils/workCategories';
 
 function ActionError({ message }) {
   return message ? <p className="text-xs text-[#EF0606]">{message}</p> : null;
@@ -583,6 +586,7 @@ export function EmployeeModal({
   initial,
   t,
   lang,
+  workCategories = [],
   onClose,
   onSave,
   onUploadPhoto,
@@ -590,12 +594,19 @@ export function EmployeeModal({
 }) {
   const { pendingKey, error, run } = useApiAction();
   const [photoFile, setPhotoFile] = useState(null);
-  const legacyResponsibilities = splitLegacyField(initial?.responsibilities);
+  const defaultCategory = workCategories.find(
+    (category) => category.name === initial?.role
+  );
+  const legacyResponsibilities = splitLegacyField(
+    initial?.responsibilities ||
+    defaultCategory?.responsibilities ||
+    workCategories[0]?.responsibilities
+  );
   const [form, setForm] = useState({
     id: initial?.id || null,
     name_ar: initial?.name_ar || '',
     name_en: initial?.name_en || '',
-    role: initial?.role || '',
+    role: initial?.role || workCategories[0]?.name || '',
     monthly_salary: initial?.monthly_salary ?? 0,
     phone: initial?.phone || '',
     responsibilities_ar:
@@ -657,7 +668,28 @@ export function EmployeeModal({
           </div>
           <div>
             <label className={labelCls}>{t.empRole}</label>
-            <input required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={inputCls} />
+            <select
+              required
+              value={form.role}
+              onChange={(event) => {
+                const category = workCategories.find(
+                  (item) => item.name === event.target.value
+                );
+                setForm({
+                  ...form,
+                  role: event.target.value,
+                  ...responsibilityFields(category?.responsibilities || '')
+                });
+              }}
+              className={inputCls}
+            >
+              {form.role && !workCategories.some((category) => category.name === form.role) && (
+                <option value={form.role}>{form.role}</option>
+              )}
+              {workCategories.map((category) => (
+                <option key={category.name} value={category.name}>{category.name}</option>
+              ))}
+            </select>
           </div>
           <div>
             <label className={labelCls}>{t.baseSalary} ({t.egp})</label>
@@ -701,15 +733,19 @@ export function EmployeeModal({
           <textarea
             maxLength={2000}
             rows={3}
-            value={form.responsibilities_en}
+            value={lang === 'ar'
+              ? form.responsibilities_ar || form.responsibilities_en
+              : form.responsibilities_en || form.responsibilities_ar}
             onChange={(e) => setForm({
               ...form,
-              responsibilities_en: e.target.value,
-              responsibilities_ar: ''
+              ...responsibilityFields(e.target.value)
             })}
             className={inputCls}
-            dir="ltr"
-            lang="en"
+            dir={/[\u0600-\u06FF]/.test(
+              lang === 'ar'
+                ? form.responsibilities_ar || form.responsibilities_en
+                : form.responsibilities_en || form.responsibilities_ar
+            ) ? 'rtl' : 'ltr'}
           />
         </div>
 

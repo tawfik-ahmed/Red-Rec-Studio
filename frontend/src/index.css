@@ -51,6 +51,34 @@
     --dock-text: #f5f8fc;
   }
 
+  html[data-accent="red"] {
+    --accent-red: #EF0606;
+    --accent-rgb: 239, 6, 6;
+    --bg-canvas: #D3CCC7;
+    --bg-surface: #EFEEE8;
+    --bg-surface-solid: #EFEEE8;
+    --bg-hero: #000000;
+    --text-primary: #000000;
+    --text-secondary: #000000;
+    --border-subtle: rgba(0, 0, 0, 0.16);
+    --border-swirl: rgba(239, 6, 6, 0.28);
+    --dock-bg: #000000;
+    --dock-text: #EFEEE8;
+  }
+
+  html.dark[data-accent="red"] {
+    --bg-canvas: #000000;
+    --bg-surface: rgba(211, 204, 199, 0.1);
+    --bg-surface-solid: #000000;
+    --bg-hero: #000000;
+    --text-primary: #EFEEE8;
+    --text-secondary: #D3CCC7;
+    --border-subtle: rgba(211, 204, 199, 0.18);
+    --border-swirl: rgba(239, 6, 6, 0.28);
+    --dock-bg: #000000;
+    --dock-text: #EFEEE8;
+  }
+
   body {
     background:
       radial-gradient(ellipse at 82% 0%, rgba(var(--accent-rgb), 0.09), transparent 34rem),
@@ -175,11 +203,184 @@
 [class~="focus:border-[#EF0606]"]:focus { border-color: var(--accent-red) !important; }
 [class~="hover:bg-[#EF0606]"]:hover { background-color: var(--accent-red) !important; }
 
+/* Keep red mode within the four RedRec brand colors. */
+html[data-accent="red"] body {
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(239, 6, 6, 0.09), transparent 34rem),
+    var(--bg-canvas);
+}
+
+html[data-accent="red"] .bento-card {
+  box-shadow:
+    inset 0 1px 0 rgba(239, 238, 232, 0.12),
+    0 16px 42px -24px rgba(0, 0, 0, 0.42);
+}
+
+html[data-accent="red"] .hero-fintech-card {
+  background:
+    radial-gradient(ellipse at 85% 4%, rgba(239, 6, 6, 0.35), transparent 55%),
+    linear-gradient(145deg, #000000 0%, #000000 54%, #000000 100%);
+  border-color: rgba(211, 204, 199, 0.24);
+  color: #EFEEE8;
+}
+
+html[data-accent="red"] .ambient-red-glow {
+  background: radial-gradient(
+    ellipse 42% 34% at 86% 0%,
+    rgba(239, 6, 6, 0.2),
+    transparent 76%
+  );
+}
+
+html[data-accent="red"] .floating-dock,
+html[data-accent="red"] .sidebar-glass,
+html[data-accent="red"] .toolbar-glass {
+  border-color: rgba(211, 204, 199, 0.18);
+  box-shadow: 0 22px 60px -28px rgba(0, 0, 0, 0.72);
+}
+
+html[data-accent="red"] .sidebar-glass {
+  background: linear-gradient(
+    165deg,
+    rgba(211, 204, 199, 0.12),
+    rgba(0, 0, 0, 0.95)
+  );
+}
+
+html[data-accent="red"] .app-nav-item {
+  color: rgba(211, 204, 199, 0.72);
+}
+
+html[data-accent="red"] .app-nav-item:hover {
+  color: #EFEEE8;
+  background: rgba(239, 238, 232, 0.09);
+}
+
+html[data-accent="red"] .app-nav-item[aria-current="page"],
+html[data-accent="red"] .workspace-mobile-nav-item[aria-current="page"] {
+  color: #EFEEE8;
+  background: #000000 !important;
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.85);
+}
+
+html[data-accent="red"] [class~="text-white"],
+html[data-accent="red"] [class~="text-white/55"],
+html[data-accent="red"] [class~="text-white/40"],
+html[data-accent="red"] [class~="hover:text-white"]:hover {
+  color: #EFEEE8 !important;
+}
+
+html[data-accent="red"] [class~="bg-white"] {
+  background-color: #EFEEE8 !important;
+}
+
+html[data-accent="red"] [class~="bg-white/5"],
+html[data-accent="red"] [class~="bg-white/10"],
+html[data-accent="red"] [class~="bg-white/[0.06]"],
+html[data-accent="red"] [class~="hover:bg-white/10"]:hover,
+html[data-accent="red"] [class~="hover:bg-white/15"]:hover,
+html[data-accent="red"] [class~="hover:bg-white"]:hover,
+html.dark[data-accent="red"] [class~="dark:bg-white/5"],
+html.dark[data-accent="red"] [class~="dark:bg-white/10"],
+html.dark[data-accent="red"] [class~="dark:bg-white/[0.02]"],
+html.dark[data-accent="red"] [class~="dark:bg-white/[0.03]"],
+html.dark[data-accent="red"] [class~="dark:hover:bg-white/5"]:hover,
+html.dark[data-accent="red"] [class~="dark:hover:bg-white/10"]:hover {
+  background-color: rgba(239, 238, 232, 0.08) !important;
+}
+
+html[data-accent="red"] [class~="border-white/10"],
+html[data-accent="red"] [class~="border-white/15"] {
+  border-color: rgba(211, 204, 199, 0.18) !important;
+}
+
+html[data-accent="red"] [class*="text-emerald-"],
+html[data-accent="red"] [class*="text-green-"],
+html[data-accent="red"] [class*="text-sky-"],
+html[data-accent="red"] [class*="text-blue-"],
+html[data-accent="red"] [class*="text-violet-"],
+html[data-accent="red"] [class*="text-teal-"],
+html[data-accent="red"] [class*="text-cyan-"] {
+  color: #D3CCC7 !important;
+}
+
+html[data-accent="red"] [class*="text-amber-"] {
+  color: #EF0606 !important;
+}
+
+html[data-accent="red"] [class*="bg-emerald-"],
+html[data-accent="red"] [class*="bg-green-"],
+html[data-accent="red"] [class*="bg-sky-"],
+html[data-accent="red"] [class*="bg-blue-"],
+html[data-accent="red"] [class*="bg-violet-"],
+html[data-accent="red"] [class*="bg-teal-"],
+html[data-accent="red"] [class*="bg-cyan-"] {
+  background-color: rgba(211, 204, 199, 0.14) !important;
+}
+
+html[data-accent="red"] [class*="bg-amber-"] {
+  background-color: rgba(239, 6, 6, 0.1) !important;
+}
+
+html[data-accent="red"] [class~="bg-emerald-500"],
+html[data-accent="red"] [class~="bg-amber-400"] {
+  background-color: #D3CCC7 !important;
+}
+
+html[data-accent="red"] .client-payment-paid,
+html[data-accent="red"] .client-status-active {
+  background-color: #D3CCC7 !important;
+  border-color: rgba(0, 0, 0, 0.24) !important;
+  color: #000000 !important;
+}
+
+html.dark[data-accent="red"] .client-payment-paid,
+html.dark[data-accent="red"] .client-status-active {
+  background-color: rgba(211, 204, 199, 0.18) !important;
+  border-color: rgba(211, 204, 199, 0.3) !important;
+  color: #EFEEE8 !important;
+}
+
+html[data-accent="red"] .client-paid-value {
+  color: #000000 !important;
+}
+
+html.dark[data-accent="red"] .client-paid-value {
+  color: #EFEEE8 !important;
+}
+
+html[data-accent="red"] button[class*="bg-emerald-"] {
+  background-color: #EF0606 !important;
+}
+
+html[data-accent="red"] [class*="border-emerald-"],
+html[data-accent="red"] [class*="border-green-"],
+html[data-accent="red"] [class*="border-sky-"],
+html[data-accent="red"] [class*="border-blue-"],
+html[data-accent="red"] [class*="border-violet-"],
+html[data-accent="red"] [class*="border-teal-"],
+html[data-accent="red"] [class*="border-cyan-"] {
+  border-color: rgba(211, 204, 199, 0.3) !important;
+}
+
+html[data-accent="red"] [class*="border-amber-"] {
+  border-color: rgba(239, 6, 6, 0.3) !important;
+}
+
+html[data-accent="red"] [class~="hover:bg-red-700"]:hover {
+  background-color: #000000 !important;
+}
+
+html[data-accent="red"] [class*="shadow-red-"] {
+  --tw-shadow-color: rgba(239, 6, 6, 0.3) !important;
+}
+
 /* Custom sleek scrollbar */
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(115, 145, 177, 0.3); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(var(--accent-rgb), 0.65); }
+html[data-accent="red"] ::-webkit-scrollbar-thumb { background: rgba(211, 204, 199, 0.3); }
 
 .num-tabular { font-variant-numeric: tabular-nums; }
 

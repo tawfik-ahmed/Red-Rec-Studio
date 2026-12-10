@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from './Modals';
 import { isInvalidEgyptianPhoneError } from '../utils/phoneErrors';
+import {
+  responsibilityFields
+} from '../utils/workCategories';
 
 const fieldClass =
   'w-full rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-4 py-3 text-sm outline-none transition focus:border-[#EF0606] dark:bg-white/5';
@@ -42,8 +45,8 @@ export function LoginScreen({ t, authUnavailable, onLogin, onToggleLanguage }) {
       </button>
       <section className="bento-card relative w-full max-w-md p-7 sm:p-9">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EF0606] text-xl font-black text-white shadow-lg shadow-red-900/30">
-            R
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EF0606] p-1.5 shadow-lg shadow-red-900/30">
+            <img src="/assets/brand/mark-white.png" alt="RedRec" className="h-full w-full object-contain" />
           </div>
           <h1 className="text-2xl font-black">{t.loginTitle}</h1>
           <p className="mt-2 text-sm opacity-60">{t.loginSubtitle}</p>
@@ -99,6 +102,7 @@ export function AdminAccountsPage({
   lang,
   month,
   employees = [],
+  initialWorkCategories = [],
   onNotify = () => {},
   onAccountsChanged
 }) {
@@ -111,6 +115,12 @@ export function AdminAccountsPage({
   const [roleDrafts, setRoleDrafts] = useState({});
   const [accountsListOpen, setAccountsListOpen] = useState(true);
   const [photo, setPhoto] = useState(null);
+  const [workCategories, setWorkCategories] = useState(initialWorkCategories);
+  const [workCategoryDraft, setWorkCategoryDraft] = useState({
+    name: '',
+    responsibilities: ''
+  });
+  const [savingWorkCategories, setSavingWorkCategories] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [form, setForm] = useState({
@@ -119,11 +129,10 @@ export function AdminAccountsPage({
     authRole: 'member',
     name_ar: '',
     name_en: '',
-    employeeRole: '',
+    employeeRole: initialWorkCategories[0]?.name || '',
     monthly_salary: '0',
     phone: '',
-    responsibilities_ar: '',
-    responsibilities_en: ''
+    ...responsibilityFields(initialWorkCategories[0]?.responsibilities || '')
   });
   const isOwner = user.role === 'owner';
   const isAdmin = user.role === 'admin' || isOwner;
@@ -151,6 +160,24 @@ export function AdminAccountsPage({
     if (isAdmin) loadUsers();
   }, [isAdmin]);
 
+  useEffect(() => {
+    setWorkCategories(initialWorkCategories);
+  }, [initialWorkCategories]);
+
+  useEffect(() => {
+    setForm((current) => {
+      if (workCategories.some((category) => category.name === current.employeeRole)) {
+        return current;
+      }
+      const firstCategory = workCategories[0];
+      return {
+        ...current,
+        employeeRole: firstCategory?.name || '',
+        ...responsibilityFields(firstCategory?.responsibilities || '')
+      };
+    });
+  }, [workCategories]);
+
   const createAccount = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -166,7 +193,7 @@ export function AdminAccountsPage({
         role: form.employeeRole.trim(),
         monthly_salary: Number(form.monthly_salary),
         phone: form.phone.trim(),
-        responsibilities_ar: '',
+        responsibilities_ar: form.responsibilities_ar.trim(),
         responsibilities_en: form.responsibilities_en.trim()
       }, photo, month);
       setForm({
@@ -175,11 +202,10 @@ export function AdminAccountsPage({
         authRole: 'member',
         name_ar: '',
         name_en: '',
-        employeeRole: '',
+        employeeRole: workCategories[0]?.name || '',
         monthly_salary: '0',
         phone: '',
-        responsibilities_ar: '',
-        responsibilities_en: ''
+        ...responsibilityFields(workCategories[0]?.responsibilities || '')
       });
       setPhoto(null);
       setMessage(t.accountCreatedSuccess);
@@ -200,6 +226,48 @@ export function AdminAccountsPage({
     } finally {
       setSaving(false);
     }
+  };
+
+  const updateWorkCategories = async (save) => {
+    setSavingWorkCategories(true);
+    setError('');
+    setMessage('');
+    try {
+      await save();
+      setMessage(t.workCategoriesSaved);
+      await onAccountsChanged();
+      return true;
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error ? saveError.message : t.accountActionFailed
+      );
+      return false;
+    } finally {
+      setSavingWorkCategories(false);
+    }
+  };
+
+  const addWorkCategory = async (event) => {
+    event.preventDefault();
+    const name = workCategoryDraft.name.trim();
+    const responsibilities = workCategoryDraft.responsibilities.trim();
+    if (!name || !responsibilities) return;
+    if (workCategories.some((category) => category.name.toLowerCase() === name.toLowerCase())) {
+      setError(t.workCategoryExists);
+      return;
+    }
+    if (await updateWorkCategories(() =>
+      window.redrecAPI.createWorkCategory({ name, responsibilities })
+    )) {
+      setWorkCategoryDraft({ name: '', responsibilities: '' });
+    }
+  };
+
+  const deleteWorkCategory = async (category) => {
+    if (!window.confirm(t.confirmDeleteWorkCategory)) return;
+    await updateWorkCategories(() =>
+      window.redrecAPI.deleteWorkCategory(category.id)
+    );
   };
 
   const deleteAccount = async (account) => {
@@ -325,13 +393,28 @@ export function AdminAccountsPage({
               </label>
               <label className="space-y-1.5 text-xs font-bold">
                 <span>{t.jobRole}</span>
-                <input
+                <select
                   required
-                  maxLength={80}
                   value={form.employeeRole}
-                  onChange={(event) => setForm({ ...form, employeeRole: event.target.value })}
+                  onChange={(event) => {
+                    const category = workCategories.find(
+                      (item) => item.name === event.target.value
+                    );
+                    setForm({
+                      ...form,
+                      employeeRole: event.target.value,
+                      ...responsibilityFields(category?.responsibilities || '')
+                    });
+                  }}
                   className={fieldClass}
-                />
+                >
+                  {form.employeeRole && !workCategories.some((category) => category.name === form.employeeRole) && (
+                    <option value={form.employeeRole}>{form.employeeRole}</option>
+                  )}
+                  {workCategories.map((category) => (
+                    <option key={category.name} value={category.name}>{category.name}</option>
+                  ))}
+                </select>
               </label>
               <label className="space-y-1.5 text-xs font-bold">
                 <span>{t.monthlySalary}</span>
@@ -362,15 +445,13 @@ export function AdminAccountsPage({
                 <textarea
                   maxLength={2000}
                   rows={2}
-                  value={form.responsibilities_en}
+                  value={form.responsibilities_ar || form.responsibilities_en}
                   onChange={(event) => setForm({
                     ...form,
-                    responsibilities_en: event.target.value,
-                    responsibilities_ar: ''
+                    ...responsibilityFields(event.target.value)
                   })}
                   className={fieldClass}
-                  dir="ltr"
-                  lang="en"
+                  dir={/[\u0600-\u06FF]/.test(form.responsibilities_ar || form.responsibilities_en) ? 'rtl' : 'ltr'}
                 />
               </label>
               <label className="space-y-1.5 text-xs font-bold sm:col-span-2">
@@ -409,7 +490,7 @@ export function AdminAccountsPage({
                 </button>
               </div>
               {accountsListOpen && (
-                <div className="h-[32rem] max-h-[65vh] overflow-y-auto overscroll-contain rounded-2xl border border-[#D3CCC7]/20 px-4">
+                <div className="max-h-[65vh] overflow-y-auto overscroll-contain rounded-2xl border border-[#D3CCC7]/20 px-4">
               {loadingUsers ? (
                 <p className="py-3 text-sm opacity-60">{t.loading}</p>
               ) : visibleUsers.length === 0 ? (
@@ -497,6 +578,73 @@ export function AdminAccountsPage({
               )}
             </aside>
           </div>
+        )}
+
+        {isAdmin && (
+          <section dir={lang === 'ar' ? 'rtl' : 'ltr'} className="mt-7 rounded-2xl border border-[#D3CCC7]/20 p-4">
+            <header className="mb-4">
+              <h2 className="text-sm font-extrabold">{t.workCategories}</h2>
+            </header>
+            <form onSubmit={addWorkCategory} className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1.5 text-xs font-bold">
+                <span>{t.categoryName}</span>
+                <input
+                  required
+                  maxLength={80}
+                  value={workCategoryDraft.name}
+                  onChange={(event) => setWorkCategoryDraft({
+                    ...workCategoryDraft,
+                    name: event.target.value
+                  })}
+                  className={fieldClass}
+                />
+              </label>
+              <label className="space-y-1.5 text-xs font-bold sm:col-span-2">
+                <span>{t.defaultResponsibilities}</span>
+                <textarea
+                  required
+                  maxLength={2000}
+                  rows={2}
+                  value={workCategoryDraft.responsibilities}
+                  onChange={(event) => setWorkCategoryDraft({
+                    ...workCategoryDraft,
+                    responsibilities: event.target.value
+                  })}
+                  className={fieldClass}
+                  dir={/[\u0600-\u06FF]/.test(workCategoryDraft.responsibilities) ? 'rtl' : 'ltr'}
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={savingWorkCategories}
+                className="rounded-xl bg-[#EF0606] px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-60 sm:col-span-2"
+              >
+                {savingWorkCategories ? <LoaderCircle className="mx-auto h-4 w-4 animate-spin" /> : t.newWorkCategory}
+              </button>
+            </form>
+            <div className="mt-4 max-h-[65vh] overflow-y-auto overscroll-contain pe-1">
+              <ul className="divide-y divide-[#D3CCC7]/15">
+                {workCategories.map((category) => (
+                  <li key={category.name} className="flex items-start justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold">{category.name}</p>
+                      <p className="mt-1 whitespace-pre-wrap text-xs opacity-65">{category.responsibilities}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingWorkCategories || workCategories.length <= 1}
+                      onClick={() => deleteWorkCategory(category)}
+                      aria-label={`${t.delete} ${category.name}`}
+                      title={workCategories.length <= 1 ? t.workCategories : t.delete}
+                      className="shrink-0 rounded-full p-2 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-40"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
         )}
 
         {(error || message) && (

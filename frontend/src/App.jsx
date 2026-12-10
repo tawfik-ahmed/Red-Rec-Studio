@@ -93,6 +93,7 @@ export default function App() {
   const currentUserDisplayName = lang === 'ar'
     ? currentEmployee?.name_ar || authUser?.displayName || authUser?.username
     : currentEmployee?.name_en || authUser?.username;
+  const workCategories = snapshot?.work_categories || [];
   const [authReady, setAuthReady] = useState(false);
   const [authUnavailable, setAuthUnavailable] = useState(false);
   const {
@@ -436,12 +437,20 @@ export default function App() {
           className="sidebar-glass sticky top-4 hidden h-[calc(100vh-2rem)] w-64 shrink-0 flex-col p-4 lg:flex"
         >
           <div className="mb-8 flex items-center gap-3 px-2 pt-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EF0606] text-lg font-black text-white shadow-lg shadow-red-900/30">
-              R
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black p-1">
+              <img
+                src={theme === 'dark' ? '/assets/brand/mark-dark.jpg' : '/assets/brand/mark-white.png'}
+                alt="RedRec"
+                className="h-full w-full object-contain"
+              />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-base font-black tracking-tight">RedRec</p>
-              <p className="truncate text-[10px] text-white/55">{t.appSubtitle}</p>
+              <p className={`truncate text-base font-black tracking-tight ${theme === 'dark' ? 'text-[#EFEEE8]' : 'text-black'}`}>
+                RedRec
+              </p>
+              <p className={`truncate text-[10px] font-semibold opacity-60 ${theme === 'dark' ? 'text-[#EFEEE8]' : 'text-black'}`}>
+                {t.appSubtitle}
+              </p>
             </div>
           </div>
 
@@ -508,9 +517,11 @@ export default function App() {
                 </div>
                 <span className="hidden text-xs font-bold opacity-60 md:inline">{t.appSubtitle}</span>
               </div>
-            ) : brandAssets.markLight ? (
+            ) : brandAssets.markWhite ? (
               <div className="flex items-center gap-2.5">
-                <img src={brandAssets.markLight} alt="RedRec" className="h-9 w-9 rounded-lg object-contain" />
+                <div className="h-8 w-8 rounded-lg bg-black p-1">
+                  <img src={brandAssets.markWhite} alt="RedRec" className="h-full w-full object-contain" />
+                </div>
                 <div>
                   <div className="text-base font-black tracking-tight">RedRec</div>
                   <div className="text-[10px] font-semibold opacity-60">{t.appSubtitle}</div>
@@ -835,6 +846,7 @@ export default function App() {
                     lang={lang}
                     month={month}
                     employees={snapshot.employees}
+                    initialWorkCategories={workCategories}
                     onNotify={notify}
                     onAccountsChanged={() => loadSnapshot(month)}
                   />
@@ -861,7 +873,7 @@ export default function App() {
                 type="button"
                 onClick={() => navigateToTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-2.5 text-xs font-extrabold transition cursor-pointer sm:gap-2 sm:px-4 ${
+                className={`workspace-mobile-nav-item inline-flex items-center gap-1.5 rounded-full px-2.5 py-2.5 text-xs font-extrabold transition cursor-pointer sm:gap-2 sm:px-4 ${
                   isActive
                     ? 'bg-[#EF0606] text-white shadow-[0_8px_24px_-4px_rgba(239,6,6,0.75)]'
                     : 'text-[#EFEEE8]/75 hover:bg-white/10 hover:text-[#EFEEE8]'
@@ -948,6 +960,7 @@ export default function App() {
           initial={employeeModal.data}
           t={t}
           lang={lang}
+          workCategories={workCategories}
           onClose={() => setEmployeeModal({ open: false, data: null })}
           onUploadPhoto={(file) => window.redrecAPI.uploadPendingPhoto('employees', file)}
           onDeletePendingPhoto={(url) =>

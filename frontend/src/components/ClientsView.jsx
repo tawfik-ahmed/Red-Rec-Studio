@@ -191,14 +191,14 @@ export function ClientsView({
 
           const payBadge = isAdmin
             ? c.remaining_amount <= 0
-              ? { label: t.fullyPaid, cls: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30' }
+              ? { label: t.fullyPaid, cls: 'client-payment-paid bg-emerald-500/15 text-emerald-500 border-emerald-500/30' }
               : c.paid_amount > 0
               ? { label: t.partialPaid, cls: 'bg-amber-500/15 text-amber-500 border-amber-500/30' }
               : { label: t.unpaid, cls: 'payment-unpaid' }
             : null;
           const clientStatusBadge = c.status === 'paused'
             ? { label: t.paused, cls: 'bg-amber-500/10 text-amber-500' }
-            : { label: t.active, cls: 'bg-emerald-500/10 text-emerald-500' };
+            : { label: t.active, cls: 'client-status-active bg-emerald-500/10 text-emerald-500' };
 
           return (
             <div key={c.id} className="bento-card flex flex-col justify-between p-5 sm:p-6">
@@ -293,7 +293,7 @@ export function ClientsView({
                 </div>
                 <div>
                   <div className="text-[11px] opacity-65">{t.paid}</div>
-                  <div className="num-tabular mt-0.5 text-sm font-extrabold text-emerald-500">
+                  <div className="client-paid-value num-tabular mt-0.5 text-sm font-extrabold text-emerald-500">
                     {formatMoney(c.paid_amount)} <span className="text-[10px] opacity-70">{t.egp}</span>
                   </div>
                 </div>

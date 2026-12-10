@@ -351,7 +351,7 @@ export function DashboardView({
 
                   <div className="flex items-center gap-4">
                     <div className="text-end">
-                      <div className="num-tabular text-xs font-bold text-emerald-500">
+                      <div className="client-paid-value num-tabular text-xs font-bold text-emerald-500">
                         {t.paid}: {formatMoney(c.paid_amount)}
                       </div>
                       <div className="num-tabular text-xs font-bold text-[#EF0606]">

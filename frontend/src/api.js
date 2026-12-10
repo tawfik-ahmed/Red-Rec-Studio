@@ -326,6 +326,10 @@ export const redrecAPI = {
   },
   deleteRedRecMonthlyTask: (id) =>
     request(`/redrec-monthly-tasks/${id}`, { method: 'DELETE' }),
+  createWorkCategory: (payload) =>
+    request('/work-categories', jsonOptions('POST', payload)),
+  deleteWorkCategory: (id) =>
+    request(`/work-categories/${id}`, { method: 'DELETE' }),
   setSetting: (key, value) => request('/settings', jsonOptions('PUT', { key, value })),
   exportBackup,
   exportPdf,
