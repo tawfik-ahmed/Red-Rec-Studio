@@ -5,13 +5,13 @@
       "root": "backend",
       "framework": "nestjs",
       "entrypoint": "src/main.ts",
-      "installCommand": "npm ci --include=dev",
+      "installCommand": "npm ci --omit=dev",
       "buildCommand": "npm run build"
     },
     "frontend": {
       "root": "frontend",
       "framework": "vite",
-      "installCommand": "npm ci --include=dev",
+      "installCommand": "npm ci --omit=dev",
       "buildCommand": "npm run build",
       "outputDirectory": "dist"
     }
