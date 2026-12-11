@@ -12,6 +12,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
+import { ConfigService } from "@nestjs/config";
 import { Request, Response } from "express";
 import { AuthenticatedRequest } from "./auth.guard";
 import { AuthService } from "./auth.service";
@@ -27,7 +28,10 @@ import { UserRole } from "./models/user.schema";
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
 
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Public()
   @Post("login")
@@ -105,7 +109,7 @@ export class AuthController {
   private sessionCookieOptions() {
     return {
       httpOnly: true,
-      secure: true,
+      secure: this.configService.get<string>("NODE_ENV") === "production",
       sameSite: "lax" as const,
       path: "/",
       maxAge: 8 * 60 * 60 * 1000,

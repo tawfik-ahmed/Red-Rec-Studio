@@ -312,6 +312,7 @@ export const redrecAPI = {
     request('/employees/me/phone', jsonOptions('PATCH', { phone })),
   deleteEmployee: (id) => request(`/employees/${id}`, { method: 'DELETE' }),
   updateSalary: (payload) => request('/salaries', jsonOptions('PUT', payload)),
+  getTask: (id) => request(`/tasks/${encodeURIComponent(id)}`),
   saveTask: (payload) => {
     const method = payload.id ? 'PUT' : 'POST';
     const path = payload.id ? `/tasks/${payload.id}` : '/tasks';
@@ -333,6 +334,18 @@ export const redrecAPI = {
   },
   deleteRedRecMonthlyTask: (id) =>
     request(`/redrec-monthly-tasks/${id}`, { method: 'DELETE' }),
+  getPushVapidPublicKey: () => request('/notifications/vapid-public-key'),
+  getPushSubscriptions: () => request('/notifications/subscriptions'),
+  getTaskNotifications: () => request('/notifications/task-history'),
+  registerPushSubscription: (subscription) =>
+    request('/notifications/subscriptions', jsonOptions('POST', subscription)),
+  removePushSubscription: (endpoint) =>
+    request(
+      '/notifications/subscriptions',
+      jsonOptions('DELETE', { endpoint })
+    ),
+  testPushNotification: () =>
+    request('/notifications/test', { method: 'POST' }),
   createWorkCategory: (payload) =>
     request('/work-categories', jsonOptions('POST', payload)),
   deleteWorkCategory: (id) =>

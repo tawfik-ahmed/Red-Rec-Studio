@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Bell,
+  BellOff,
   CheckCircle2,
   Clock3,
   FileDown,
@@ -53,6 +55,78 @@ function TaskList({ tasks, t, lang, emptyLabel }) {
   );
 }
 
+function NotificationSettings({ push, t }) {
+  if (!push) return null;
+
+  const installRequired = push.isIos && !push.isStandalone;
+  const permissionDenied = push.permission === 'denied';
+  const errorMessage =
+    push.errorCode === 'permission-denied'
+      ? t.notificationsPermissionDenied
+      : push.errorCode === 'install-required'
+        ? t.notificationsIosInstall
+        : push.errorCode
+          ? t.notificationsError
+          : '';
+
+  return (
+    <section className="bento-card p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-black">{t.notificationsTitle}</h2>
+          <p className="mt-1 text-xs opacity-60">{t.notificationsSubtitle}</p>
+        </div>
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-bold ${
+            push.enabled
+              ? 'bg-emerald-500/15 text-emerald-500'
+              : 'bg-[#D3CCC7]/15 opacity-75'
+          }`}
+        >
+          {push.enabled ? t.notificationsEnabled : t.notificationsDisabled}
+        </span>
+      </div>
+
+      {installRequired ? (
+        <p className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-sm font-semibold text-amber-500">
+          {t.notificationsIosInstall}
+        </p>
+      ) : !push.supported ? (
+        <p className="mt-4 text-sm font-semibold text-amber-500">
+          {t.notificationsUnsupported}
+        </p>
+      ) : (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={push.busy || permissionDenied}
+            onClick={push.enabled ? push.disable : push.enable}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+          >
+            {push.busy ? (
+              <LoadingSpinner />
+            ) : push.enabled ? (
+              <BellOff className="h-4 w-4" />
+            ) : (
+              <Bell className="h-4 w-4" />
+            )}
+            {push.enabled ? t.disableNotifications : t.enableNotifications}
+          </button>
+        </div>
+      )}
+
+      {permissionDenied && (
+        <p className="mt-3 text-sm font-semibold text-[#EF0606]">
+          {t.notificationsPermissionDenied}
+        </p>
+      )}
+      {errorMessage && (
+        <p className="mt-3 text-sm font-semibold text-[#EF0606]">{errorMessage}</p>
+      )}
+    </section>
+  );
+}
+
 export function ProfileView({
   user,
   employee,
@@ -66,6 +140,7 @@ export function ProfileView({
   onUpdatePhone,
   onExportSalaryStatement,
   salaryPdfPending = false,
+  pushNotifications,
   onLogout
 }) {
   const { pendingKey, error, run } = useApiAction();
@@ -166,6 +241,8 @@ export function ProfileView({
           </button>
         </div>
       </section>
+
+      <NotificationSettings push={pushNotifications} t={t} />
 
       {error && (
         <p role="alert" className="text-sm font-semibold text-[#EF0606]">{error}</p>

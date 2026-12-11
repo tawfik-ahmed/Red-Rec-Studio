@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  CheckCircle2,
   UserRound,
   LogOut,
   Target
@@ -42,7 +43,11 @@ import { LoadingSpinner } from './components/LoadingSpinner';
 import { AdminAccountsPage, LoginScreen } from './components/AuthViews';
 import { ProfileView } from './components/ProfileView';
 import { TargetClientsView } from './components/TargetClientsView';
+import { MyTasksView } from './components/MyTasksView';
 import { useApiAction } from './hooks/useApiAction';
+import { usePushNotifications } from './hooks/usePushNotifications';
+import { useTaskNotifications } from './hooks/useTaskNotifications';
+import { TaskNotificationBell } from './components/TaskNotificationBell';
 import { isInvalidEgyptianPhoneError } from './utils/phoneErrors';
 
 function getCurrentMonth() {
@@ -65,6 +70,7 @@ const TAB_ROUTES = {
   clients: '/clients',
   team: '/team',
   tasks: '/tasks',
+  myTasks: '/my-tasks',
   targets: '/targets',
   profile: '/profile',
   accounts: '/accounts'
@@ -90,6 +96,8 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [snapshotLoading, setSnapshotLoading] = useState(false);
   const [authUser, setAuthUser] = useState(null);
+  const pushNotifications = usePushNotifications(authUser);
+  const taskNotifications = useTaskNotifications(authUser);
   const currentEmployee = snapshot?.employees?.find(
     (employee) => String(employee.id) === String(authUser?.employee?.id)
   );
@@ -131,6 +139,27 @@ export default function App() {
     setToast(msg);
     setTimeout(() => setToast(''), 3200);
   }, []);
+
+  const openTaskDetails = useCallback(async (taskId) => {
+    const numericTaskId = Number(taskId);
+    if (!numericTaskId) return;
+
+    let task = snapshot?.tasks?.find(
+      (item) => Number(item.id) === numericTaskId
+    );
+    if (!task) {
+      task = await window.redrecAPI.getTask(numericTaskId);
+    }
+
+    setTaskModal({ open: true, data: task });
+    navigate('/my-tasks');
+  }, [navigate, snapshot]);
+
+  const openTaskNotification = useCallback((notification) => {
+    openTaskDetails(notification.taskId).catch(() => {
+      navigate('/my-tasks');
+    });
+  }, [navigate, openTaskDetails]);
 
   useEffect(() => {
     let active = true;
@@ -224,6 +253,15 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.accent = accent;
   }, [accent]);
+
+  useEffect(() => {
+    const taskId = new URLSearchParams(location.search).get('task');
+    if (!taskId || !authUser) return;
+
+    openTaskDetails(taskId)
+      .then(() => navigate('/my-tasks', { replace: true }))
+      .catch(() => navigate('/my-tasks', { replace: true }));
+  }, [authUser, location.search, navigate, openTaskDetails]);
 
   const chooseAccent = (nextAccent) => {
     setAccent(nextAccent);
@@ -424,6 +462,7 @@ export default function App() {
     { id: 'clients', label: t.navClients, icon: Briefcase },
     { id: 'team', label: t.navTeam, icon: Users },
     { id: 'tasks', label: t.navTasks, icon: KanbanSquare },
+    { id: 'myTasks', label: t.navMyTasks, icon: CheckCircle2 },
     { id: 'targets', label: t.navTargets, icon: Target },
     { id: 'profile', label: t.navProfile, icon: UserRound },
     ...(isAdmin ? [{ id: 'accounts', label: t.navAccounts, icon: ShieldCheck }] : [])
@@ -589,6 +628,14 @@ export default function App() {
               <span>{t.langSwitch}</span>
             </button>
 
+            <TaskNotificationBell
+              notifications={taskNotifications.notifications}
+              unreadCount={taskNotifications.unreadCount}
+              onMarkNotificationRead={taskNotifications.markNotificationRead}
+              onOpenNotification={openTaskNotification}
+              t={t}
+            />
+
             {renderAccentPicker('lg:hidden')}
 
             {/* Theme Toggle */}
@@ -730,7 +777,16 @@ export default function App() {
                     await loadSnapshot(month);
                   }}
                   onOpenTaskModal={(data) =>
-                    setTaskModal({ open: true, data })
+                    {
+                      navigate('/tasks');
+                      setTaskModal({ open: true, data });
+                    }
+                  }
+                  onOpenLongTaskModal={(data) =>
+                    {
+                      navigate('/tasks');
+                      setLongTaskModal({ open: true, data });
+                    }
                   }
                 />
               }
@@ -770,6 +826,24 @@ export default function App() {
                     await window.redrecAPI.deleteRedRecMonthlyTask(taskId);
                     await loadSnapshot(month);
                   }}
+                />
+              }
+            />
+            <Route
+              path="/my-tasks"
+              element={
+                <MyTasksView
+                  snapshot={snapshot}
+                  employeeId={authUser.employee?.id}
+                  t={t}
+                  lang={lang}
+                  month={month}
+                  onOpenTaskModal={(data) =>
+                    setTaskModal({ open: true, data })
+                  }
+                  onOpenLongTaskModal={(data) =>
+                    setLongTaskModal({ open: true, data })
+                  }
                 />
               }
             />
@@ -820,6 +894,7 @@ export default function App() {
                     notify(t.phoneUpdated);
                     return true;
                   }}
+                  pushNotifications={pushNotifications}
                   onLogout={handleLogout}
                 />
               }
@@ -999,6 +1074,7 @@ export default function App() {
       {taskModal.open && (
         <TaskModal
           initial={taskModal.data}
+          readOnly={authUser.role === 'member'}
           clients={snapshot.clients}
           employees={snapshot.employees}
           month={month}
@@ -1021,6 +1097,7 @@ export default function App() {
           month={month}
           t={t}
           lang={lang}
+          readOnly={authUser.role === 'member'}
           onClose={() => setLongTaskModal({ open: false, data: null })}
           onSave={async (payload) => {
             await window.redrecAPI.saveLongTask(payload);

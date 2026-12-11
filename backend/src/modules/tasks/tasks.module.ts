@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ClientsModule } from '../clients/clients.module';
 import { CounterModule } from '../common/counter.module';
 import { Employee, EmployeeSchema } from '../employees/models/employee.schema';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { LongTask, LongTaskSchema } from './models/long-task.schema';
 import { LongTasksController } from './long-tasks.controller';
 import { LongTasksService } from './long-tasks.service';
@@ -20,6 +21,7 @@ import { TasksService } from './tasks.service';
   imports: [
     CounterModule,
     ClientsModule,
+    NotificationsModule,
     MongooseModule.forFeature([
       { name: Task.name, schema: TaskSchema },
       { name: LongTask.name, schema: LongTaskSchema },

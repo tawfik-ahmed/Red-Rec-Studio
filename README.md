@@ -21,7 +21,7 @@ The app is split into a React/Vite frontend in `frontend/` and a NestJS/MongoDB 
    npm run frontend
    npm run both
    ```
-   Use `backend` or `frontend` to run a single app; `both` starts the API, waits for it to respond, and then starts the frontend. The frontend runs at `http://localhost:5173`.
+   Use `backend` or `frontend` to run a single app; `both` starts the API, waits for it to respond, and then starts the frontend. The frontend runs at `http://localhost:5173` and is also exposed on the local network at the computer's LAN IP. On a phone, open `http://<computer-lan-ip>:5173`.
 
 To build for production, run `npm --prefix frontend run build` and `npm --prefix backend run build`, then start the API with `npm --prefix backend run start:prod`. It serves the app and API from `http://localhost:3001`.
 
@@ -30,6 +30,26 @@ To build for production, run `npm --prefix frontend run build` and `npm --prefix
 Use Node.js `20.19.x`, `22.12+`, or `24+`. Set `NODE_ENV=production`, configure `CORS_ORIGIN` as a comma-separated list of exact frontend origins (never `*`), and terminate public traffic over HTTPS. Production MongoDB connections require TLS. Session cookies are always `Secure`, `HttpOnly`, and `SameSite=Lax`; do not serve the application over plain HTTP. The API applies Helmet security headers, validates origins on state-changing browser requests, and rate-limits API traffic and login attempts.
 
 Use a unique, private `AUTH_TOKEN_SECRET` per deployment. Configure MongoDB and Cloudinary credentials through environment variables, not frontend settings. Database backups, access controls, retention, and restore testing must be configured and verified in the hosting environment; this repository does not provision them.
+
+### Web Push notifications
+
+Configure Web Push in `backend/.env`:
+
+```env
+WEB_PUSH_VAPID_PUBLIC_KEY=<public key>
+WEB_PUSH_VAPID_PRIVATE_KEY=<private key>
+WEB_PUSH_VAPID_SUBJECT=mailto:admin@example.com
+```
+
+Generate a new VAPID key pair from the backend directory:
+
+```sh
+npx web-push generate-vapid-keys
+```
+
+Keep the private key secret. The public key is sent to the authenticated frontend through the API. The push-subscription schema is created automatically by Mongoose; no separate migration command is required. The `push_subscriptions` collection stores one endpoint per device and associates it with the authenticated user.
+
+For iPhone testing, serve the app over HTTPS and install it through Safari → Share → Add to Home Screen. Open the installed app, sign in, and enable notifications from Profile. Android Chrome supports notifications from the installed PWA or the browser page. In both cases, permission is requested only after the Enable Notifications button is clicked.
 
 Backend features are organized under `backend/src/modules/`; each feature owns its controllers, services, DTOs, and database models.
 

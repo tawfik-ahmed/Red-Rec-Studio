@@ -945,7 +945,17 @@ export function SalaryModal({ employee, month, t, lang, onClose, onSave }) {
   );
 }
 
-export function TaskModal({ initial, clients, employees, month, t, lang, onClose, onSave }) {
+export function TaskModal({
+  initial,
+  clients,
+  employees,
+  month,
+  t,
+  lang,
+  readOnly = false,
+  onClose,
+  onSave
+}) {
   const { pendingKey, error, run } = useApiAction();
   const [form, setForm] = useState({
     id: initial?.id || null,
@@ -962,17 +972,19 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (readOnly) return;
     if (!form.title.trim()) return;
     await run('submit', () => onSave(form));
   };
 
   return (
-    <ModalFrame title={form.id ? t.edit : t.addTask} onClose={onClose}>
+    <ModalFrame title={readOnly ? t.taskDetails : form.id ? t.edit : t.addTask} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className={labelCls}>{t.taskTitle}</label>
           <input
             required
+            readOnly={readOnly}
             placeholder={lang === 'ar' ? 'مثال: تصوير ريلز المناهري أو مونتاج فيديو #2' : 'e.g. Shoot Al-Manahry Reels'}
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -983,7 +995,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className={labelCls}>{t.client}</label>
-            <select value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} className={inputCls}>
+            <select disabled={readOnly} value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} className={inputCls}>
               <option value="" className="bg-black text-white">—</option>
               {clients.map((c) => (
                 <option key={c.id} value={String(c.id)} className="bg-black text-white">
@@ -994,7 +1006,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
           </div>
           <div>
             <label className={labelCls}>{t.employee}</label>
-            <select value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} className={inputCls}>
+            <select disabled={readOnly} value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} className={inputCls}>
               <option value="" className="bg-black text-white">—</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={String(emp.id)} className="bg-black text-white">
@@ -1006,7 +1018,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
 
           <div>
             <label className={labelCls}>{t.category}</label>
-            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
+            <select disabled={readOnly} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
               {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'website', 'other'].map((cat) => (
                 <option key={cat} value={cat} className="bg-black text-white">{t[cat]}</option>
               ))}
@@ -1015,7 +1027,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
 
           <div>
             <label className={labelCls}>{t.status}</label>
-            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={inputCls}>
+            <select disabled={readOnly} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={inputCls}>
               {['todo', 'in_progress', 'review', 'delivered'].map((st) => (
                 <option key={st} value={st} className="bg-black text-white">{t[st]}</option>
               ))}
@@ -1024,7 +1036,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
 
           <div>
             <label className={labelCls}>{t.priority}</label>
-            <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className={inputCls}>
+            <select disabled={readOnly} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className={inputCls}>
               {['low', 'medium', 'high'].map((pr) => (
                 <option key={pr} value={pr} className="bg-black text-white">{t[pr]}</option>
               ))}
@@ -1033,7 +1045,7 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
 
           <div>
             <label className={labelCls}>{t.dueDate}</label>
-            <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} className={inputCls} />
+            <input disabled={readOnly} type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} className={inputCls} />
           </div>
           <div>
             <label className={labelCls}>{t.monthLabel}</label>
@@ -1043,18 +1055,20 @@ export function TaskModal({ initial, clients, employees, month, t, lang, onClose
 
         <div>
           <label className={labelCls}>{t.notes}</label>
-          <textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={inputCls} />
+          <textarea readOnly={readOnly} rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={inputCls} />
         </div>
 
         <ActionError message={error} />
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
-            {t.cancel}
+            {readOnly ? t.close : t.cancel}
           </button>
-          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
-            {pendingKey === 'submit' && <LoadingSpinner />}
-            {t.save}
-          </button>
+          {!readOnly && (
+            <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+              {pendingKey === 'submit' && <LoadingSpinner />}
+              {t.save}
+            </button>
+          )}
         </div>
       </form>
     </ModalFrame>
@@ -1068,6 +1082,7 @@ export function LongTaskModal({
   month,
   t,
   lang,
+  readOnly = false,
   onClose,
   onSave
 }) {
@@ -1086,6 +1101,7 @@ export function LongTaskModal({
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (readOnly) return;
     if (!form.title.trim() || !form.client_id || !form.employee_id) return;
     await run('submit', () =>
       onSave({
@@ -1101,12 +1117,13 @@ export function LongTaskModal({
   };
 
   return (
-    <ModalFrame title={form.id ? t.editLongTask : t.addLongTask} onClose={onClose}>
+    <ModalFrame title={readOnly ? t.taskDetails : form.id ? t.editLongTask : t.addLongTask} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className={labelCls}>{t.taskTitle}</label>
           <input
             required
+            readOnly={readOnly}
             maxLength={160}
             value={form.title}
             onChange={(event) => setForm({ ...form, title: event.target.value })}
@@ -1119,6 +1136,7 @@ export function LongTaskModal({
             <label className={labelCls}>{t.client}</label>
             <select
               required
+              disabled={readOnly}
               value={form.client_id}
               onChange={(event) => setForm({ ...form, client_id: event.target.value })}
               className={inputCls}
@@ -1135,6 +1153,7 @@ export function LongTaskModal({
             <label className={labelCls}>{t.employee}</label>
             <select
               required
+              disabled={readOnly}
               value={form.employee_id}
               onChange={(event) => setForm({ ...form, employee_id: event.target.value })}
               className={inputCls}
@@ -1150,6 +1169,7 @@ export function LongTaskModal({
           <div>
             <label className={labelCls}>{t.category}</label>
             <select
+              disabled={readOnly}
               value={form.category}
               onChange={(event) => {
                 const category = event.target.value;
@@ -1185,6 +1205,7 @@ export function LongTaskModal({
             <label className={labelCls}>{t.goalTarget}</label>
             <input
               required
+              readOnly={readOnly}
               type="number"
               min="1"
               step="1"
@@ -1200,6 +1221,7 @@ export function LongTaskModal({
             </label>
             <input
               required
+              readOnly={readOnly}
               type="number"
               min="0"
               max={form.category === 'website' ? 100 : form.target_count}
@@ -1215,6 +1237,7 @@ export function LongTaskModal({
           <label className={labelCls}>{t.notes}</label>
           <textarea
             rows={2}
+            readOnly={readOnly}
             maxLength={2000}
             value={form.notes}
             onChange={(event) => setForm({ ...form, notes: event.target.value })}
@@ -1225,12 +1248,14 @@ export function LongTaskModal({
         <ActionError message={error} />
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
-            {t.cancel}
+            {readOnly ? t.close : t.cancel}
           </button>
-          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
-            {pendingKey === 'submit' && <LoadingSpinner />}
-            {t.save}
-          </button>
+          {!readOnly && (
+            <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+              {pendingKey === 'submit' && <LoadingSpinner />}
+              {t.save}
+            </button>
+          )}
         </div>
       </form>
     </ModalFrame>

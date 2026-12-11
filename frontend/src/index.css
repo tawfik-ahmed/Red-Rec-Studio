@@ -165,9 +165,12 @@
 }
 
 .status-declined,
-.priority-high,
 .payment-unpaid {
   color: #ef0606 !important;
+}
+
+.priority-high {
+  color: #ffffff !important;
 }
 
 .status-declined {
@@ -408,6 +411,38 @@ html:not(.dark)[data-accent="red"] .sidebar-user-card {
   background: rgba(0, 0, 0, 0.76) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+}
+
+html:not(.dark)[data-accent="red"] .my-task-card-incomplete .my-task-title,
+html:not(.dark)[data-accent="red"] .my-task-card-incomplete .my-task-title *,
+html:not(.dark)[data-accent="red"] .my-task-card-incomplete .my-task-description {
+  color: #000000 !important;
+}
+
+html:not(.dark)[data-accent="red"] .my-task-card-completed {
+  background-color: #EAF8F1 !important;
+  border-color: #86D3AD !important;
+}
+
+html:not(.dark)[data-accent="red"] .my-task-card-incomplete {
+  background-color: #FFF8E8 !important;
+  border-color: #F5D07A !important;
+}
+
+html:not(.dark)[data-accent="red"] .my-task-status-completed {
+  background-color: #D9F3E6 !important;
+  color: #096B3C !important;
+}
+
+html:not(.dark)[data-accent="red"] .my-task-status-incomplete {
+  background-color: #FFF0C7 !important;
+  color: #8A4B08 !important;
+}
+
+html:not(.dark)[data-accent="red"] .team-task-title,
+html:not(.dark)[data-accent="red"] .team-task-title *,
+html:not(.dark)[data-accent="red"] .team-task-description {
+  color: #000000 !important;
 }
 
 html:not(.dark)[data-accent="red"] [class*="text-emerald-"],

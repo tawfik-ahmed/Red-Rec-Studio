@@ -24,6 +24,7 @@ export function TeamView({
   salaryPdfPendingId,
   onDeleteEmployee,
   onOpenTaskModal,
+  onOpenLongTaskModal,
   isAdmin,
   viewerEmployeeId
 }) {
@@ -230,29 +231,39 @@ export function TeamView({
                     </button>}
                   </div>
                   {empTasks.length + empLongTasks.length > 0 ? (
-                    <div className="h-32 space-y-1.5 overflow-y-auto overscroll-contain pr-1">
+                    <div className="h-28 space-y-1.5 overflow-y-auto overscroll-y-auto pr-1 sm:h-32">
                       {empTasks.map((tk) => (
-                        <div
+                        <button
+                          type="button"
                           key={tk.id}
-                          className="flex items-center justify-between rounded-xl border border-[#D3CCC7]/15 px-3 py-1.5 text-xs"
+                          onClick={() => onOpenTaskModal(tk)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-start text-xs transition hover:bg-black/[0.04] dark:hover:bg-white/[0.04] ${
+                            tk.status === 'delivered'
+                              ? 'border-[#86D3AD] bg-[#EAF8F1] dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]'
+                              : tk.status === 'in_progress'
+                                ? 'border-[#F5D07A] bg-[#FFF8E8] dark:border-amber-500/25 dark:bg-amber-500/[0.08]'
+                                : 'border-[#F5D07A] bg-[#FFF8E8] dark:border-[#EF0606]/30 dark:bg-[#EF0606]/[0.08]'
+                          }`}
                         >
-                          <span className="truncate font-medium">
+                          <span className="team-task-title min-w-0 truncate font-medium text-white dark:text-[var(--text-primary)]">
                             {tk.title}{' '}
-                            <span className="opacity-55">
+                            <span className="team-task-description text-white opacity-100">
                               ({lang === 'ar' ? tk.client_name_ar : tk.client_name_en || '—'})
                             </span>
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               tk.status === 'delivered'
-                                ? 'bg-emerald-500/15 text-emerald-500'
-                                : 'bg-[#EF0606]/12 text-[#EF0606]'
+                                ? 'bg-[#D9F3E6] text-[#096B3C] dark:bg-emerald-500/15 dark:text-emerald-400'
+                                : tk.status === 'in_progress'
+                                  ? 'bg-[#FFF0C7] text-[#B45309] dark:bg-amber-500/15 dark:text-amber-400'
+                                  : 'bg-[#FFF0C7] text-black dark:bg-[#EF0606] dark:text-white'
                             }`}
                           >
                             {tk.status === 'delivered' && <CheckCircle2 className="h-3 w-3" />}
                             {t[tk.status]}
                           </span>
-                        </div>
+                        </button>
                       ))}
                       {empLongTasks.map((task) => {
                         const completed = Number(task.completed_count || 0);
@@ -266,26 +277,34 @@ export function TeamView({
                           ? task.client_name_ar || task.client_name_en || '—'
                           : task.client_name_en || '—';
                         return (
-                          <div
+                          <button
+                            type="button"
                             key={`long-${task.id}`}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-[#D3CCC7]/15 px-3 py-1.5 text-xs"
+                            onClick={() => onOpenLongTaskModal(task)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-start text-xs transition hover:bg-black/[0.04] dark:hover:bg-white/[0.04] ${
+                              completed >= target
+                                ? 'border-[#86D3AD] bg-[#EAF8F1] dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]'
+                                : completed > 0
+                                  ? 'border-[#F5D07A] bg-[#FFF8E8] dark:border-amber-500/25 dark:bg-amber-500/[0.08]'
+                                  : 'border-[#F5D07A] bg-[#FFF8E8] dark:border-[#EF0606]/30 dark:bg-[#EF0606]/[0.08]'
+                            }`}
                           >
-                            <span className="min-w-0 truncate font-medium">
+                            <span className="team-task-title min-w-0 truncate font-medium text-white dark:text-[var(--text-primary)]">
                               {task.title}{' '}
-                              <span className="opacity-55">
+                              <span className="team-task-description text-white opacity-100">
                                 ({clientName} · {completed}/{target})
                               </span>
                             </span>
                             <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               completed >= target
-                                ? 'bg-emerald-500/15 text-emerald-500'
+                                ? 'bg-[#D9F3E6] text-[#096B3C] dark:bg-emerald-500/15 dark:text-emerald-400'
                                 : completed > 0
-                                  ? 'bg-amber-500/15 text-amber-500'
-                                  : 'bg-[#EF0606]/12 text-[#EF0606]'
+                                  ? 'bg-[#FFF0C7] text-[#B45309] dark:bg-amber-500/15 dark:text-amber-400'
+                                  : 'bg-[#FFF0C7] text-black dark:bg-[#EF0606] dark:text-white'
                             }`}>
                               {status}
                             </span>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>

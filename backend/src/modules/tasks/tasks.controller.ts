@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   Param,
   ParseIntPipe,
   Post,
@@ -15,6 +16,12 @@ import { UserRole } from '../auth/models/user.schema';
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
+
+  @Get(':id')
+  @Roles(UserRole.ADMIN, UserRole.MEMBER)
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.tasksService.findById(id);
+  }
 
   @Post()
   @Roles(UserRole.ADMIN)

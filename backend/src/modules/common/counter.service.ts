@@ -14,7 +14,7 @@ export class CounterService {
       .findOneAndUpdate(
         { _id: sequenceName },
         { $inc: { seq: 1 } },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .lean();
     return counter.seq;

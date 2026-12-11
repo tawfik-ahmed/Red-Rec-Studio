@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ClientsService } from '../clients/clients.service';
@@ -7,13 +7,17 @@ import { getCurrentMonthKey } from '../common/date.utils';
 import { SaveTaskDto } from './dto/task.dto';
 import { Task, TaskDocument } from './models/task.schema';
 import { CATEGORY_TO_PROGRESS_FIELD } from './task.constants';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class TasksService {
+  private readonly logger = new Logger(TasksService.name);
+
   constructor(
     @InjectModel(Task.name) private readonly taskModel: Model<TaskDocument>,
     private readonly counterService: CounterService,
     private readonly clientsService: ClientsService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   findForMonth(month: string) {
@@ -22,6 +26,12 @@ export class TasksService {
 
   findAll() {
     return this.taskModel.find().lean();
+  }
+
+  async findById(id: number) {
+    const task = await this.taskModel.findOne({ id }).lean();
+    if (!task) throw new NotFoundException('Task not found.');
+    return task;
   }
 
   async saveTask(payload: SaveTaskDto) {
@@ -39,11 +49,16 @@ export class TasksService {
     };
 
     let id: number;
+    let assignmentChanged = false;
     if (payload.id) {
       id = Number(payload.id);
       const existing = await this.taskModel.findOne({ id }).lean();
       await this.taskModel.updateOne({ id }, { $set: taskData });
       if (existing) await this.syncPackageCount(id, existing, taskData);
+      assignmentChanged =
+        Boolean(existing) &&
+        Number(existing?.employee_id || 0) !==
+          Number(taskData.employee_id || 0);
     } else {
       id = await this.counterService.nextId('tasks');
       await this.taskModel.create({ id, ...taskData });
@@ -62,6 +77,25 @@ export class TasksService {
             { $set: { counted_in_package: 1 } },
           );
         }
+      }
+    }
+
+    if (
+      taskData.employee_id &&
+      (!payload.id || assignmentChanged)
+    ) {
+      try {
+        await this.notificationsService.sendTaskAssigned(taskData.employee_id, {
+          id,
+          title: taskData.title,
+          month,
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Task assignment was saved but notification failed: ${
+            error instanceof Error ? error.message : 'unknown error'
+          }`,
+        );
       }
     }
     return { id };
