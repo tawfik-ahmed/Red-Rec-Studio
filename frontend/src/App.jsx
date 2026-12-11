@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import {
   LayoutDashboard,
   Briefcase,
@@ -19,12 +19,9 @@ import {
   Target
 } from 'lucide-react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { TRANSLATIONS, formatMonthLabel } from './i18n';
 import { ACCENT_PALETTES } from './accentPalettes';
-import { DashboardView } from './components/DashboardView';
-import { ClientsView } from './components/ClientsView';
-import { TeamView } from './components/TeamView';
-import { TasksView } from './components/TasksView';
 import {
   ClientModal,
   PaymentModal,
@@ -40,20 +37,26 @@ import {
   buildEmployeeSalaryStatementHtml
 } from './utils/pdfTemplates';
 import { LoadingSpinner } from './components/LoadingSpinner';
-import { AdminAccountsPage, LoginScreen } from './components/AuthViews';
-import { ProfileView } from './components/ProfileView';
-import { TargetClientsView } from './components/TargetClientsView';
-import { MyTasksView } from './components/MyTasksView';
+import { LoginScreen } from './components/AuthViews';
 import { useApiAction } from './hooks/useApiAction';
 import { usePushNotifications } from './hooks/usePushNotifications';
 import { useTaskNotifications } from './hooks/useTaskNotifications';
 import { TaskNotificationBell } from './components/TaskNotificationBell';
 import { isInvalidEgyptianPhoneError } from './utils/phoneErrors';
-
-function getCurrentMonth() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
+import { DashboardPage } from './pages/dashboard';
+import { ClientsPage } from './pages/clients';
+import { TeamPage } from './pages/team';
+import { TasksPage } from './pages/tasks';
+import { MyTasksPage } from './pages/my-tasks';
+import { ProfilePage } from './pages/profile';
+import { TargetsPage } from './pages/targets';
+import { AccountsPage } from './pages/accounts';
+import { useAppStore } from './store/appStore';
+import {
+  useBrandAssetsQuery,
+  useCurrentUserQuery,
+  useSnapshotQuery
+} from './hooks/useAppQueries';
 
 function normalizeLanguage(value) {
   return value === 'ar' || value === 'en' ? value : null;
@@ -83,19 +86,55 @@ const PATH_TABS = Object.fromEntries(
 export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const activeTab = PATH_TABS[location.pathname] || 'dashboard';
-  const [month, setMonth] = useState(getCurrentMonth);
-  const [lang, setLang] = useState(() => normalizeLanguage(localStorage.getItem('redrec-lang')) || 'ar');
-  const [theme, setTheme] = useState('dark');
-  const [accent, setAccent] = useState('red');
-  const [accentPickerOpen, setAccentPickerOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [snapshot, setSnapshot] = useState(null);
-  const [brandAssets, setBrandAssets] = useState({});
-  const [connectionError, setConnectionError] = useState('');
-  const [toast, setToast] = useState('');
-  const [snapshotLoading, setSnapshotLoading] = useState(false);
-  const [authUser, setAuthUser] = useState(null);
+  const {
+    month,
+    setMonth,
+    lang,
+    setLang,
+    theme,
+    setTheme,
+    accent,
+    setAccent,
+    accentPickerOpen,
+    setAccentPickerOpen,
+    searchQuery,
+    setSearchQuery,
+    toast,
+    setToast,
+    authUnavailable,
+    setAuthUnavailable,
+    clientModal,
+    setClientModal,
+    paymentModal,
+    setPaymentModal,
+    historyModal,
+    setHistoryModal,
+    employeeModal,
+    setEmployeeModal,
+    salaryModal,
+    setSalaryModal,
+    taskModal,
+    setTaskModal,
+    longTaskModal,
+    setLongTaskModal,
+    redRecMonthlyTaskModal,
+    setRedRecMonthlyTaskModal
+  } = useAppStore();
+  const currentUserQuery = useCurrentUserQuery();
+  const authUser = currentUserQuery.data || null;
+  const authReady = currentUserQuery.isFetched;
+  const snapshotQuery = useSnapshotQuery(month, Boolean(authUser));
+  const snapshot = snapshotQuery.data;
+  const snapshotLoading = snapshotQuery.isFetching;
+  const connectionError = snapshotQuery.error
+    ? snapshotQuery.error instanceof Error
+      ? snapshotQuery.error.message
+      : String(snapshotQuery.error)
+    : '';
+  const brandAssetsQuery = useBrandAssetsQuery(Boolean(authUser));
+  const brandAssets = brandAssetsQuery.data || {};
   const pushNotifications = usePushNotifications(authUser);
   const taskNotifications = useTaskNotifications(authUser);
   const currentEmployee = snapshot?.employees?.find(
@@ -105,8 +144,6 @@ export default function App() {
     ? currentEmployee?.name_ar || authUser?.displayName || authUser?.username
     : currentEmployee?.name_en || authUser?.username;
   const workCategories = snapshot?.work_categories || [];
-  const [authReady, setAuthReady] = useState(false);
-  const [authUnavailable, setAuthUnavailable] = useState(false);
   const {
     pendingKey: pendingAppAction,
     error: appActionError,
@@ -122,15 +159,6 @@ export default function App() {
     if (route) navigate(route);
   }, [navigate]);
 
-  // Modal states
-  const [clientModal, setClientModal] = useState({ open: false, data: null });
-  const [paymentModal, setPaymentModal] = useState({ open: false, client: null });
-  const [historyModal, setHistoryModal] = useState({ open: false, client: null });
-  const [employeeModal, setEmployeeModal] = useState({ open: false, data: null });
-  const [salaryModal, setSalaryModal] = useState({ open: false, employee: null });
-  const [taskModal, setTaskModal] = useState({ open: false, data: null });
-  const [longTaskModal, setLongTaskModal] = useState({ open: false, data: null });
-  const [redRecMonthlyTaskModal, setRedRecMonthlyTaskModal] = useState({ open: false, data: null });
 
   const t = TRANSLATIONS[lang] || TRANSLATIONS.ar;
   const isAdmin = authUser?.role === 'admin' || authUser?.role === 'owner';
@@ -162,74 +190,65 @@ export default function App() {
   }, [navigate, openTaskDetails]);
 
   useEffect(() => {
-    let active = true;
     localStorage.removeItem('redrec-access-token');
-    window.redrecAPI.getCurrentUser()
-      .then((user) => {
-        if (active) setAuthUser(user);
-      })
-      .catch((error) => {
-        if (error?.status !== 401 && active) setAuthUnavailable(true);
-      })
-      .finally(() => {
-        if (active) setAuthReady(true);
-      });
-
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    if (
+      currentUserQuery.isError &&
+      currentUserQuery.error?.status !== 401
+    ) {
+      setAuthUnavailable(true);
+    }
+  }, [
+    currentUserQuery.isError,
+    currentUserQuery.error,
+    setAuthUnavailable
+  ]);
 
   useEffect(() => {
     const handleAuthExpired = () => {
-      setAuthUser(null);
-      setSnapshot(null);
+      queryClient.setQueryData(['auth', 'me'], null);
+      queryClient.removeQueries({ queryKey: ['snapshot'] });
+      queryClient.removeQueries({ queryKey: ['brand-assets'] });
     };
     window.addEventListener('redrec:auth-expired', handleAuthExpired);
     return () => window.removeEventListener('redrec:auth-expired', handleAuthExpired);
-  }, []);
+  }, [queryClient]);
 
   const loadSnapshot = useCallback(async (targetMonth) => {
     if (!authUser) return;
-    if (!window.redrecAPI) {
-      setConnectionError('The backend API is unavailable.');
-      return;
-    }
-    setSnapshotLoading(true);
-    try {
-      const data = await window.redrecAPI.getSnapshot(targetMonth);
-      setSnapshot(data);
-      setConnectionError('');
-      if (authUser.role !== 'member' && data?.settings?.lang) {
-        const savedLanguage = normalizeLanguage(data.settings.lang);
-        if (savedLanguage) {
-          setLang(savedLanguage);
-          localStorage.setItem('redrec-lang', savedLanguage);
-        } else {
-          console.warn(
-            `Ignoring unsupported language setting "${data.settings.lang}"; expected "ar" or "en".`
-          );
-        }
-      }
-      if (authUser.role !== 'member' && data?.settings?.theme) {
-        setTheme(data.settings.theme);
-      }
-    } catch (error) {
-      setConnectionError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setSnapshotLoading(false);
-    }
-  }, [authUser]);
+    await queryClient.invalidateQueries({
+      queryKey: ['snapshot', targetMonth]
+    });
+  }, [authUser, queryClient]);
 
   useEffect(() => {
-    if (!authUser) return;
-    loadSnapshot(month);
-    if (window.redrecAPI?.getBrandAssets) {
-      window.redrecAPI.getBrandAssets().then(setBrandAssets).catch((error) => {
-        console.error('Unable to load RedRec brand assets:', error);
-      });
+    if (!authUser || !snapshot) return;
+    if (authUser.role !== 'member' && snapshot?.settings?.lang) {
+      const savedLanguage = normalizeLanguage(snapshot.settings.lang);
+      if (savedLanguage) {
+        setLang(savedLanguage);
+        localStorage.setItem('redrec-lang', savedLanguage);
+      } else {
+        console.warn(
+          `Ignoring unsupported language setting "${snapshot.settings.lang}"; expected "ar" or "en".`
+        );
+      }
     }
-  }, [month, loadSnapshot, authUser]);
+    if (authUser.role !== 'member' && snapshot?.settings?.theme) {
+      setTheme(snapshot.settings.theme);
+    }
+  }, [authUser, snapshot, setLang, setTheme]);
+
+  useEffect(() => {
+    if (brandAssetsQuery.isError) {
+      console.error(
+        'Unable to load RedRec brand assets:',
+        brandAssetsQuery.error
+      );
+    }
+  }, [brandAssetsQuery.isError, brandAssetsQuery.error]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -336,9 +355,9 @@ export default function App() {
   const handleLogin = async (credentials) => {
     try {
       const result = await window.redrecAPI.login(credentials);
-      setSnapshot(null);
-      setAuthUser(result);
-      setAuthReady(true);
+      queryClient.setQueryData(['auth', 'me'], result);
+      queryClient.removeQueries({ queryKey: ['snapshot'] });
+      queryClient.removeQueries({ queryKey: ['brand-assets'] });
       setAuthUnavailable(false);
       navigate('/dashboard');
     } catch (error) {
@@ -350,8 +369,9 @@ export default function App() {
 
   const handleLogout = async () => {
     await window.redrecAPI.logout();
-    setAuthUser(null);
-    setSnapshot(null);
+    queryClient.setQueryData(['auth', 'me'], null);
+    queryClient.removeQueries({ queryKey: ['snapshot'] });
+    queryClient.removeQueries({ queryKey: ['brand-assets'] });
   };
 
   const toggleTheme = () => {
@@ -690,7 +710,7 @@ export default function App() {
             <Route
               path="/dashboard"
               element={
-                <DashboardView
+                <DashboardPage
                   snapshot={snapshot}
                   t={t}
                   lang={lang}
@@ -712,7 +732,7 @@ export default function App() {
             <Route
               path="/clients"
               element={
-                <ClientsView
+                <ClientsPage
                   snapshot={snapshot}
                   t={t}
                   lang={lang}
@@ -757,7 +777,7 @@ export default function App() {
             <Route
               path="/team"
               element={
-                <TeamView
+                <TeamPage
                   snapshot={snapshot}
                   t={t}
                   lang={lang}
@@ -794,7 +814,7 @@ export default function App() {
             <Route
               path="/tasks"
               element={
-                <TasksView
+                <TasksPage
                   snapshot={snapshot}
                   t={t}
                   lang={lang}
@@ -832,7 +852,7 @@ export default function App() {
             <Route
               path="/my-tasks"
               element={
-                <MyTasksView
+                <MyTasksPage
                   snapshot={snapshot}
                   employeeId={authUser.employee?.id}
                   t={t}
@@ -850,7 +870,7 @@ export default function App() {
             <Route
               path="/profile"
               element={
-                <ProfileView
+                <ProfilePage
                   user={authUser}
                   employee={currentEmployee}
                   tasks={snapshot.tasks}
@@ -902,7 +922,7 @@ export default function App() {
             <Route
               path="/targets"
               element={
-                <TargetClientsView
+                <TargetsPage
                   user={authUser}
                   t={t}
                   lang={lang}
@@ -917,7 +937,7 @@ export default function App() {
               path="/accounts"
               element={
                 isAdmin ? (
-                  <AdminAccountsPage
+                  <AccountsPage
                     user={authUser}
                     t={t}
                     lang={lang}

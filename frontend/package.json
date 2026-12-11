@@ -9,6 +9,7 @@
     "preview": "vite preview --config vite.config.mjs"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.7",
     "browser-image-compression": "^2.0.2",
     "html2pdf.js": "^0.14.0",
     "lucide-react": "^0.511.0",
@@ -17,7 +18,8 @@
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.18.7",
     "redrec-system": "file:..",
-    "socket.io-client": "^4.8.4"
+    "socket.io-client": "^4.8.4",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.8",

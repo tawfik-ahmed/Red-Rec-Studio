@@ -69,6 +69,13 @@ export class NotificationsService {
     if (this.configured) {
       webpush.setVapidDetails(subject, this.publicKey, privateKey);
     } else {
+      if (
+        this.configService.get<string>('NODE_ENV') === 'production'
+      ) {
+        throw new Error(
+          'WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, and WEB_PUSH_VAPID_SUBJECT are required in production.',
+        );
+      }
       this.logger.warn(
         'Web Push is disabled because VAPID environment variables are incomplete.',
       );

@@ -10,14 +10,18 @@ import { AuthModule } from './modules/auth/auth.module';
 import { TargetClientsModule } from './modules/target-clients/target-clients.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 
+const isProduction = process.env.NODE_ENV === 'production';
+const envFilePath = path.resolve(
+  __dirname,
+  '..',
+  isProduction ? '.env' : '.env.local',
+);
+
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: [
-        path.resolve(__dirname, '..', '.env'),
-        path.resolve(__dirname, '..', '.env.local'),
-      ],
+      envFilePath,
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     MongooseModule.forRootAsync({
@@ -29,7 +33,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
           configService.get<string>('NODE_ENV') === 'production';
         if (!uri) {
           throw new Error(
-            'MONGODB_URI environment variable is required. Please set it in backend/.env',
+            `MONGODB_URI is required. Set it in backend/${isProduction ? '.env' : '.env.local'}.`,
           );
         }
         return {

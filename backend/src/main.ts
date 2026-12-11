@@ -36,19 +36,21 @@ async function bootstrap() {
         : false,
     }),
   );
-  const frontendDist = path.resolve(__dirname, "..", "..", "frontend", "dist");
-  app.useStaticAssets(frontendDist);
-  app.use((request: Request, response: Response, next: NextFunction) => {
-    if (
-      request.method === "GET" &&
-      !request.path.startsWith("/api") &&
-      !path.extname(request.path)
-    ) {
-      response.sendFile(path.join(frontendDist, "index.html"));
-      return;
-    }
-    next();
-  });
+  if (isProduction) {
+    const frontendDist = path.resolve(__dirname, "..", "..", "frontend", "dist");
+    app.useStaticAssets(frontendDist);
+    app.use((request: Request, response: Response, next: NextFunction) => {
+      if (
+        request.method === "GET" &&
+        !request.path.startsWith("/api") &&
+        !path.extname(request.path)
+      ) {
+        response.sendFile(path.join(frontendDist, "index.html"));
+        return;
+      }
+      next();
+    });
+  }
 
   const configuredOrigins = configService.get<string>("CORS_ORIGIN");
   const origins = (
@@ -114,9 +116,10 @@ async function bootstrap() {
   );
 
   const port = Number(configService.get<string>("PORT") || 3001);
-  await app.listen(port, "0.0.0.0");
+  const host = configService.get<string>("HOST") || "0.0.0.0";
+  await app.listen(port, host);
   console.log(
-    `RedRec NestJS backend listening on http://localhost:${port}/api`,
+    `RedRec NestJS backend listening on http://${host}:${port}/api`,
   );
 }
 

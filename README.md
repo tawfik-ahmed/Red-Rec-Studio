@@ -9,8 +9,8 @@ The app is split into a React/Vite frontend in `frontend/` and a NestJS/MongoDB 
    npm install --prefix backend
    npm install --prefix frontend
    ```
-2. Create `backend/.env` and set `MONGODB_URI` to your MongoDB connection string. The backend uses `redrec_system` by default; set `MONGODB_DB` to override it. To upload client or employee photos, also set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
-3. Configure authentication in `backend/.env`:
+2. Create `backend/.env.local` for development and set `MONGODB_URI` to your MongoDB connection string. The backend uses `redrec_system` by default; set `MONGODB_DB` to override it. For production, create `backend/.env` instead. To upload client or employee photos, also set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
+3. Configure authentication in the selected environment file:
    ```env
    AUTH_TOKEN_SECRET=<a random secret of at least 32 characters>
    ```
@@ -23,11 +23,11 @@ The app is split into a React/Vite frontend in `frontend/` and a NestJS/MongoDB 
    ```
    Use `backend` or `frontend` to run a single app; `both` starts the API, waits for it to respond, and then starts the frontend. The frontend runs at `http://localhost:5173` and is also exposed on the local network at the computer's LAN IP. On a phone, open `http://<computer-lan-ip>:5173`.
 
-To build for production, run `npm --prefix frontend run build` and `npm --prefix backend run build`, then start the API with `npm --prefix backend run start:prod`. It serves the app and API from `http://localhost:3001`.
+To build for production, run `npm --prefix frontend run build` and `npm --prefix backend run build`, then start the API with `npm --prefix backend run start:prod`. Production mode serves the built frontend and API from the same server and origin, normally `http://localhost:3001` or your deployment URL.
 
 ## Production security
 
-Use Node.js `20.19.x`, `22.12+`, or `24+`. Set `NODE_ENV=production`, configure `CORS_ORIGIN` as a comma-separated list of exact frontend origins (never `*`), and terminate public traffic over HTTPS. Production MongoDB connections require TLS. Session cookies are always `Secure`, `HttpOnly`, and `SameSite=Lax`; do not serve the application over plain HTTP. The API applies Helmet security headers, validates origins on state-changing browser requests, and rate-limits API traffic and login attempts.
+Use Node.js `20.19.x`, `22.12+`, or `24+`. Development uses `backend/.env.local`; production uses `backend/.env`. Set `NODE_ENV=production`, set `HOST=0.0.0.0` for a public server listener, and set `PORT` to the deployment port. For a same-origin deployment, `CORS_ORIGIN` is not required; configure it only when a separate frontend origin must access the API. If configured, use a comma-separated list of exact origins and never `*`. Terminate public traffic over HTTPS. Production MongoDB connections require TLS. Session cookies are always `Secure`, `HttpOnly`, and `SameSite=Lax`; do not serve the application over plain HTTP. The API applies Helmet security headers, validates origins on state-changing browser requests, and rate-limits API traffic and login attempts.
 
 Use a unique, private `AUTH_TOKEN_SECRET` per deployment. Configure MongoDB and Cloudinary credentials through environment variables, not frontend settings. Database backups, access controls, retention, and restore testing must be configured and verified in the hosting environment; this repository does not provision them.
 
