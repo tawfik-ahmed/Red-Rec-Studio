@@ -6,3 +6,4 @@ backend/dist/
 backend/*.tsbuildinfo
 backend/.env
 backend/.env.local
+.vercel
