@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "prebuild": "npm ci --prefix frontend && npm ci --prefix backend",
+    "build": "npm run build:frontend && npm run build:backend",
+    "build:frontend": "npm --prefix frontend run build",
+    "build:backend": "npm --prefix backend run build",
+    "start": "npm --prefix backend run start:prod",
     "backend": "npm --prefix backend run start:dev",
     "frontend": "npm --prefix frontend run dev",
     "both": "npm --prefix frontend run both"
