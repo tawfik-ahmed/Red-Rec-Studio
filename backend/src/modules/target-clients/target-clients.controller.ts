@@ -12,7 +12,7 @@ import {
 import { SaveClientDto } from '../clients/dto/client.dto';
 import { AuthenticatedRequest } from '../auth/auth.guard';
 import { Roles } from '../auth/auth.decorators';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 import { CreateTargetClientDto } from './dto/target-client.dto';
 import { TargetClientsService } from './target-clients.service';
 

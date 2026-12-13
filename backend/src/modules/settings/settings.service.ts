@@ -1,27 +1,27 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { Setting, SettingDocument } from './models/setting.schema';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Setting } from './schemas/setting.schema';
 
 @Injectable()
 export class SettingsService {
   constructor(
-    @InjectModel(Setting.name) private readonly settingModel: Model<SettingDocument>,
+    @InjectRepository(Setting)
+    private readonly settingRepository: Repository<Setting>,
   ) {}
 
   findAll() {
-    return this.settingModel.find().lean();
+    return this.settingRepository.find();
   }
 
   async setSetting(key: string, value: string | number | boolean): Promise<void> {
-    await this.settingModel.findOneAndUpdate(
-      { key },
-      { $set: { key, value: String(value) } },
-      { upsert: true },
-    );
+    await this.settingRepository.save({
+      key,
+      value: String(value),
+    });
   }
 
   async deleteSetting(key: string): Promise<void> {
-    await this.settingModel.deleteOne({ key });
+    await this.settingRepository.delete({ key });
   }
 }

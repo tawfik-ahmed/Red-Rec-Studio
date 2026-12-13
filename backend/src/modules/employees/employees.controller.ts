@@ -24,7 +24,7 @@ import {
 } from './dto/employee.dto';
 import { Roles } from '../auth/auth.decorators';
 import { AuthenticatedRequest } from '../auth/auth.guard';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 import { MAX_IMAGE_FILE_SIZE_BYTES } from '../uploads/photo.constants';
 
 @Controller('employees')

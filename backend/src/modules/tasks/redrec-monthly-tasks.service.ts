@@ -1,32 +1,28 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { CounterService } from '../common/counter.service';
-import { stripMongoMeta } from '../common/date.utils';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { LongTask } from './schemas/long-task.schema';
+import { RedRecMonthlyTask } from './schemas/redrec-monthly-task.schema';
+import { Task } from './schemas/task.schema';
 import { SaveRedRecMonthlyTaskDto } from './dto/redrec-monthly-task.dto';
-import { LongTask } from './models/long-task.schema';
-import {
-  RedRecMonthlyTask,
-  RedRecMonthlyTaskDocument,
-} from './models/redrec-monthly-task.schema';
-import { Task } from './models/task.schema';
 
 @Injectable()
 export class RedRecMonthlyTasksService {
   constructor(
-    @InjectModel(RedRecMonthlyTask.name)
-    private readonly goalModel: Model<RedRecMonthlyTaskDocument>,
-    private readonly counterService: CounterService,
+    @InjectRepository(RedRecMonthlyTask)
+    private readonly goalRepository: Repository<RedRecMonthlyTask>,
   ) {}
 
   async findForMonth(
     month: string,
     tasks: Task[],
-    longTasks: LongTask[],
+    longTasks: Array<Omit<LongTask, 'progress_synced_count'>>,
   ) {
-    const goals = await this.goalModel.find({ month }).sort({ id: 1 }).lean();
-    return goals.map((rawGoal) => {
-      const goal = stripMongoMeta(rawGoal);
+    const goals = await this.goalRepository.find({
+      where: { month },
+      order: { id: 'ASC' },
+    });
+    return goals.map((goal) => {
       const linkedTasks = tasks.filter(
         (task) =>
           task.client_id &&
@@ -85,29 +81,30 @@ export class RedRecMonthlyTasksService {
     };
 
     if (payload.id) {
-      const result = await this.goalModel.updateOne(
+      const result = await this.goalRepository.update(
         { id: payload.id },
-        { $set: data },
+        data,
       );
-      if (result.matchedCount === 0) {
+      if (result.affected === 0) {
         throw new NotFoundException('Red-Rec monthly task not found.');
       }
       return { id: payload.id };
     }
 
-    const id = await this.counterService.nextId('redrec_monthly_tasks');
-    await this.goalModel.create({ id, ...data });
-    return { id };
+    const goal = await this.goalRepository.save(
+      this.goalRepository.create(data),
+    );
+    return { id: goal.id };
   }
 
   async delete(id: number): Promise<void> {
-    const result = await this.goalModel.deleteOne({ id });
-    if (result.deletedCount === 0) {
+    const result = await this.goalRepository.delete({ id });
+    if (result.affected === 0) {
       throw new NotFoundException('Red-Rec monthly task not found.');
     }
   }
 
   findAll() {
-    return this.goalModel.find().lean();
+    return this.goalRepository.find();
   }
 }

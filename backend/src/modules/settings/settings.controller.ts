@@ -2,7 +2,7 @@ import { Body, Controller, Put } from '@nestjs/common';
 import { SetSettingDto } from './dto/setting.dto';
 import { SettingsService } from './settings.service';
 import { Roles } from '../auth/auth.decorators';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 
 @Controller('settings')
 export class SettingsController {

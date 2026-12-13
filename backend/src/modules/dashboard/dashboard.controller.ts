@@ -3,7 +3,7 @@ import { Response } from 'express';
 import { DashboardService } from './dashboard.service';
 import { AuthenticatedRequest } from '../auth/auth.guard';
 import { Roles } from '../auth/auth.decorators';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 
 @Controller()
 export class DashboardController {
@@ -11,7 +11,7 @@ export class DashboardController {
 
   @Get('health')
   health() {
-    return { ok: true, db: 'mongodb', timestamp: new Date().toISOString() };
+    return { ok: true, db: 'mysql', timestamp: new Date().toISOString() };
   }
 
   @Get('app/brand-assets')

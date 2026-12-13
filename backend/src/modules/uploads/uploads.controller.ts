@@ -15,7 +15,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { UploadsService } from './uploads.service';
 import { Roles } from '../auth/auth.decorators';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 import { MAX_IMAGE_FILE_SIZE_BYTES } from './photo.constants';
 
 @Controller('uploads')

@@ -1,42 +1,53 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Task } from './schemas/task.schema';
 import { ClientsService } from '../clients/clients.service';
-import { CounterService } from '../common/counter.service';
 import { getCurrentMonthKey } from '../common/date.utils';
-import { SaveTaskDto } from './dto/task.dto';
-import { Task, TaskDocument } from './models/task.schema';
-import { CATEGORY_TO_PROGRESS_FIELD } from './task.constants';
 import { NotificationsService } from '../notifications/notifications.service';
+import { SaveTaskDto } from './dto/task.dto';
+import { CATEGORY_TO_PROGRESS_FIELD } from './task.constants';
 
 @Injectable()
 export class TasksService {
   private readonly logger = new Logger(TasksService.name);
 
   constructor(
-    @InjectModel(Task.name) private readonly taskModel: Model<TaskDocument>,
-    private readonly counterService: CounterService,
+    @InjectRepository(Task)
+    private readonly taskRepository: Repository<Task>,
+    private readonly dataSource: DataSource,
     private readonly clientsService: ClientsService,
     private readonly notificationsService: NotificationsService,
   ) {}
 
   findForMonth(month: string) {
-    return this.taskModel.find({ month }).lean();
+    return this.taskRepository.findBy({ month });
   }
 
   findAll() {
-    return this.taskModel.find().lean();
+    return this.taskRepository.find();
   }
 
   async findById(id: number) {
-    const task = await this.taskModel.findOne({ id }).lean();
+    const task = await this.taskRepository.findOneBy({ id });
     if (!task) throw new NotFoundException('Task not found.');
     return task;
   }
 
   async saveTask(payload: SaveTaskDto) {
     const month = payload.month || getCurrentMonthKey();
-    const taskData = {
+    const taskData: Pick<
+      Task,
+      | 'title'
+      | 'client_id'
+      | 'employee_id'
+      | 'category'
+      | 'month'
+      | 'status'
+      | 'priority'
+      | 'due_date'
+      | 'notes'
+    > = {
       title: payload.title,
       client_id: payload.client_id ? Number(payload.client_id) : null,
       employee_id: payload.employee_id ? Number(payload.employee_id) : null,
@@ -48,46 +59,59 @@ export class TasksService {
       notes: payload.notes || '',
     };
 
-    let id: number;
-    let assignmentChanged = false;
-    if (payload.id) {
-      id = Number(payload.id);
-      const existing = await this.taskModel.findOne({ id }).lean();
-      await this.taskModel.updateOne({ id }, { $set: taskData });
-      if (existing) await this.syncPackageCount(id, existing, taskData);
-      assignmentChanged =
-        Boolean(existing) &&
-        Number(existing?.employee_id || 0) !==
-          Number(taskData.employee_id || 0);
-    } else {
-      id = await this.counterService.nextId('tasks');
-      await this.taskModel.create({ id, ...taskData });
-      if (taskData.status === 'delivered' && taskData.client_id) {
-        const field = CATEGORY_TO_PROGRESS_FIELD[taskData.category];
-        if (field) {
-          await this.clientsService.ensureClientMonth(taskData.client_id, month);
-          await this.clientsService.incrementProgressField(
-            taskData.client_id,
-            month,
-            field,
-            1,
-          );
-          await this.taskModel.updateOne(
-            { id },
-            { $set: { counted_in_package: 1 } },
-          );
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const taskRepository = manager.getRepository(Task);
+      let id: number;
+      let assignmentChanged = false;
+      if (payload.id) {
+        id = Number(payload.id);
+        const existing = await taskRepository.findOneBy({ id });
+        await taskRepository.update({ id }, taskData);
+        if (existing) {
+          await this.syncPackageCount(id, existing, taskData, manager);
+        }
+        assignmentChanged =
+          Boolean(existing) &&
+          Number(existing?.employee_id || 0) !==
+            Number(taskData.employee_id || 0);
+      } else {
+        const task = await taskRepository.save(
+          taskRepository.create({
+            ...taskData,
+            created_at: new Date().toISOString(),
+          }),
+        );
+        id = task.id;
+        if (taskData.status === 'delivered' && taskData.client_id) {
+          const field = CATEGORY_TO_PROGRESS_FIELD[taskData.category || ''];
+          if (field) {
+            await this.clientsService.ensureClientMonth(
+              taskData.client_id,
+              month,
+              manager,
+            );
+            await this.clientsService.incrementProgressField(
+              taskData.client_id,
+              month,
+              field,
+              1,
+              manager,
+            );
+            await taskRepository.update({ id }, { counted_in_package: 1 });
+          }
         }
       }
-    }
+      return { id, assignmentChanged };
+    });
 
     if (
       taskData.employee_id &&
-      (!payload.id || assignmentChanged)
+      (!payload.id || saved.assignmentChanged)
     ) {
       try {
         await this.notificationsService.sendTaskAssigned(taskData.employee_id, {
-          id,
-          title: taskData.title,
+          id: saved.id,
+          title: taskData.title || '',
           month,
         });
       } catch (error) {
@@ -98,7 +122,7 @@ export class TasksService {
         );
       }
     }
-    return { id };
+    return { id: saved.id };
   }
 
   private async syncPackageCount(
@@ -108,11 +132,13 @@ export class TasksService {
       'client_id' | 'category' | 'month' | 'status' | 'counted_in_package'
     >,
     newTask: Pick<Task, 'client_id' | 'category' | 'month' | 'status'>,
+    manager: EntityManager,
   ): Promise<void> {
+    const taskRepository = manager.getRepository(Task);
     const wasCounted = Number(oldTask.counted_in_package || 0) === 1;
     const isNowDelivered = newTask.status === 'delivered';
     const oldField = CATEGORY_TO_PROGRESS_FIELD[oldTask.category];
-    const newField = CATEGORY_TO_PROGRESS_FIELD[newTask.category];
+    const newField = CATEGORY_TO_PROGRESS_FIELD[newTask.category || ''];
     const assignmentChanged =
       Number(oldTask.client_id) !== Number(newTask.client_id) ||
       oldField !== newField ||
@@ -124,43 +150,54 @@ export class TasksService {
           oldTask.client_id,
           oldTask.month,
           oldField,
+          manager,
         );
       }
-      await this.taskModel.updateOne(
+      await taskRepository.update(
         { id: taskId },
-        { $set: { counted_in_package: 0 } },
+        { counted_in_package: 0 },
       );
     } else if (wasCounted || !isNowDelivered) {
       return;
     }
 
     if (isNowDelivered && newTask.client_id && newField) {
-      await this.clientsService.ensureClientMonth(newTask.client_id, newTask.month);
+      await this.clientsService.ensureClientMonth(
+        newTask.client_id,
+        newTask.month,
+        manager,
+      );
       await this.clientsService.incrementProgressField(
         newTask.client_id,
         newTask.month,
         newField,
         1,
+        manager,
       );
-      await this.taskModel.updateOne(
+      await taskRepository.update(
         { id: taskId },
-        { $set: { counted_in_package: 1 } },
+        { counted_in_package: 1 },
       );
     }
   }
 
   async deleteTask(taskId: number): Promise<void> {
-    const existing = await this.taskModel.findOne({ id: taskId }).lean();
-    if (existing?.counted_in_package && existing.client_id) {
-      const field = CATEGORY_TO_PROGRESS_FIELD[existing.category];
-      if (field) {
-        await this.clientsService.decrementProgressField(
-          existing.client_id,
-          existing.month,
-          field,
-        );
+    await this.dataSource.transaction(async (manager) => {
+      const taskRepository = manager.getRepository(Task);
+      const existing = await taskRepository.findOneBy({ id: taskId });
+      if (!existing) throw new NotFoundException('Task not found.');
+      if (existing.counted_in_package && existing.client_id) {
+        const field = CATEGORY_TO_PROGRESS_FIELD[existing.category];
+        if (field) {
+          await this.clientsService.decrementProgressField(
+            existing.client_id,
+            existing.month,
+            field,
+            manager,
+          );
+        }
       }
-    }
-    await this.taskModel.deleteOne({ id: taskId });
+      await taskRepository.delete({ id: taskId });
+    });
   }
 }

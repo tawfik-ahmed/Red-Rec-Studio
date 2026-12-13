@@ -2,41 +2,36 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
-import { CounterService } from '../common/counter.service';
-import { ClientsService } from '../clients/clients.service';
-import { SaveClientDto } from '../clients/dto/client.dto';
-import { PublicUser } from '../auth/auth.service';
-import { hasAdminAccess } from '../auth/models/user.schema';
-import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
-import { Employee, EmployeeDocument } from '../employees/models/employee.schema';
-import { CreateTargetClientDto } from './dto/target-client.dto';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { Employee } from '../employees/schemas/employee.schema';
 import {
   TargetClient,
-  TargetClientDocument,
   TargetClientStatus,
-} from './models/target-client.schema';
+} from './schemas/target-client.schema';
+import { PublicUser } from '../auth/auth.service';
+import { ClientsService } from '../clients/clients.service';
+import { SaveClientDto } from '../clients/dto/client.dto';
+import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
+import { CreateTargetClientDto } from './dto/target-client.dto';
 
 @Injectable()
 export class TargetClientsService {
   constructor(
-    @InjectModel(TargetClient.name)
-    private readonly targetClientModel: Model<TargetClientDocument>,
-    @InjectModel(Employee.name)
-    private readonly employeeModel: Model<EmployeeDocument>,
-    private readonly counterService: CounterService,
+    @InjectRepository(TargetClient)
+    private readonly targetClientRepository: Repository<TargetClient>,
+    @InjectRepository(Employee)
+    private readonly employeeRepository: Repository<Employee>,
     private readonly clientsService: ClientsService,
+    private readonly dataSource: DataSource,
   ) {}
 
-  findForUser(user: PublicUser) {
-    if (hasAdminAccess(user.role)) {
-      return this.targetClientModel.find().sort({ created_at: -1, id: -1 }).lean();
-    }
-    return this.targetClientModel.find().sort({ created_at: -1, id: -1 }).lean();
+  findForUser(_user: PublicUser) {
+    return this.targetClientRepository.find({
+      order: { created_at: 'DESC', id: 'DESC' },
+    });
   }
 
   async create(payload: CreateTargetClientDto, user: PublicUser) {
@@ -46,10 +41,10 @@ export class TargetClientsService {
     }
 
     const phone = normalizeEgyptianMobilePhone(payload.phone || '');
-    const employeeRecord = await this.employeeModel
-      .findById(employee.mongoId)
-      .select('name_ar name_en')
-      .lean();
+    const employeeRecord = await this.employeeRepository.findOne({
+      where: { id: employee.id },
+      select: { id: true, name_ar: true, name_en: true },
+    });
     const legacyCategory = payload.category?.trim() || '';
     const legacyCategoryIsArabic = /[\u0600-\u06FF]/.test(legacyCategory);
     const categoryEnglish =
@@ -58,94 +53,88 @@ export class TargetClientsService {
     const categoryArabic =
       payload.category_ar?.trim() ||
       (!categoryEnglish && legacyCategoryIsArabic ? legacyCategory : '');
-    const id = await this.counterService.nextId('target_clients');
-    const targetClient = await this.targetClientModel.create({
-      id,
-      name_ar: payload.name_ar.trim(),
-      name_en: payload.name_en?.trim() || '',
-      category: categoryEnglish || categoryArabic,
-      category_ar: categoryArabic,
-      category_en: categoryEnglish,
-      phone,
-      notes: payload.notes?.trim() || '',
-      instagram_url: payload.instagram_url?.trim() || '',
-      facebook_url: payload.facebook_url?.trim() || '',
-      status: TargetClientStatus.PENDING,
-      submitted_by_employee: new Types.ObjectId(employee.mongoId),
-      submitted_by_employee_id: employee.id,
-      submitted_by_employee_name: employeeRecord?.name_ar || user.displayName,
-      submitted_by_employee_name_en: employeeRecord?.name_en || '',
-    });
-
-    return targetClient.toObject();
+    const targetClient = await this.targetClientRepository.save(
+      this.targetClientRepository.create({
+        name_ar: payload.name_ar.trim(),
+        name_en: payload.name_en?.trim() || '',
+        category: categoryEnglish || categoryArabic,
+        category_ar: categoryArabic,
+        category_en: categoryEnglish,
+        phone,
+        notes: payload.notes?.trim() || '',
+        instagram_url: payload.instagram_url?.trim() || '',
+        facebook_url: payload.facebook_url?.trim() || '',
+        status: TargetClientStatus.PENDING,
+        submitted_by_employee: employee.id,
+        submitted_by_employee_id: employee.id,
+        submitted_by_employee_name: employeeRecord?.name_ar || user.displayName,
+        submitted_by_employee_name_en: employeeRecord?.name_en || '',
+        client_id: null,
+        created_at: new Date().toISOString(),
+        reviewed_at: '',
+      }),
+    );
+    return targetClient;
   }
 
   async approve(id: number, payload: SaveClientDto, month?: string) {
-    const targetClient = await this.targetClientModel.findOne({ id }).lean();
-    if (!targetClient) throw new NotFoundException('Target client not found.');
-    if (targetClient.status !== TargetClientStatus.PENDING) {
-      throw new ConflictException('Only pending target clients can be approved.');
-    }
-
-    const client = await this.clientsService.saveClient(
-      {
-        ...payload,
-        phone: payload.phone?.trim() || targetClient.phone || '',
-        id: null,
-      },
-      month,
-    );
-
-    try {
-      const result = await this.targetClientModel.updateOne(
-        { id, status: TargetClientStatus.PENDING },
-        {
-          $set: {
-            status: TargetClientStatus.APPROVED,
-            client_id: client.id,
-            reviewed_at: new Date().toISOString(),
-          },
-        },
-      );
-      if (result.matchedCount === 0) {
-        throw new ConflictException('Target client has already been reviewed.');
+    return this.dataSource.transaction(async (manager) => {
+      const targetClient = await manager.findOneBy(TargetClient, { id });
+      if (!targetClient) {
+        throw new NotFoundException('Target client not found.');
       }
-    } catch (error) {
-      try {
-        await this.clientsService.deleteClient(client.id);
-      } catch (cleanupError) {
-        const approvalMessage =
-          error instanceof Error ? error.message : 'Unknown approval error.';
-        const cleanupMessage =
-          cleanupError instanceof Error ? cleanupError.message : 'Unknown cleanup error.';
-        throw new InternalServerErrorException(
-          `Target approval failed (${approvalMessage}); client cleanup also failed (${cleanupMessage}).`,
+      if (targetClient.status !== TargetClientStatus.PENDING) {
+        throw new ConflictException(
+          'Only pending target clients can be approved.',
         );
       }
-      throw error;
-    }
 
-    return {
-      id,
-      status: TargetClientStatus.APPROVED,
-      client_id: client.id,
-    };
+      const client = await this.clientsService.saveClient(
+        {
+          ...payload,
+          phone: payload.phone?.trim() || targetClient.phone || '',
+          id: null,
+        },
+        month,
+        manager,
+      );
+      const result = await manager.update(
+        TargetClient,
+        { id, status: TargetClientStatus.PENDING },
+        {
+          status: TargetClientStatus.APPROVED,
+          client_id: client.id,
+          reviewed_at: new Date().toISOString(),
+        },
+      );
+      if (result.affected === 0) {
+        throw new ConflictException('Target client has already been reviewed.');
+      }
+
+      return {
+        id,
+        status: TargetClientStatus.APPROVED,
+        client_id: client.id,
+      };
+    });
   }
 
   async decline(id: number) {
-    const result = await this.targetClientModel.updateOne(
+    const result = await this.targetClientRepository.update(
       { id, status: TargetClientStatus.PENDING },
       {
-        $set: {
-          status: TargetClientStatus.DECLINED,
-          reviewed_at: new Date().toISOString(),
-        },
+        status: TargetClientStatus.DECLINED,
+        reviewed_at: new Date().toISOString(),
       },
     );
-    if (result.matchedCount > 0) return { id, status: TargetClientStatus.DECLINED };
+    if (result.affected && result.affected > 0) {
+      return { id, status: TargetClientStatus.DECLINED };
+    }
 
-    const targetClient = await this.targetClientModel.findOne({ id }).select('_id').lean();
+    const targetClient = await this.targetClientRepository.findOneBy({ id });
     if (!targetClient) throw new NotFoundException('Target client not found.');
-    throw new ConflictException('Only pending target clients can be declined.');
+    throw new ConflictException(
+      'Only pending target clients can be declined.',
+    );
   }
 }

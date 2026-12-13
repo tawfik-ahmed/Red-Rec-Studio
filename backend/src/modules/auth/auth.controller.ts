@@ -22,7 +22,7 @@ import {
   UpdateUserActiveDto,
   UpdateUserRoleDto,
 } from "./dto/auth.dto";
-import { UserRole } from "./models/user.schema";
+import { UserRole } from './schemas/user.schema';
 
 @Controller("auth")
 export class AuthController {

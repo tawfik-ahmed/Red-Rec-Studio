@@ -14,7 +14,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { UserRole } from '../../auth/models/user.schema';
+import { UserRole } from '../../auth/schemas/user.schema';
 
 export class UpdateOwnEmployeePhoneDto {
   @IsString()

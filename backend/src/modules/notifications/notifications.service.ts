@@ -5,25 +5,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { InjectRepository } from '@nestjs/typeorm';
 import * as webpush from 'web-push';
-import {
-  Employee,
-  EmployeeDocument,
-} from '../employees/models/employee.schema';
-import { User, UserDocument } from '../auth/models/user.schema';
-import {
-  RegisterPushSubscriptionDto,
-} from './dto/push-subscription.dto';
-import {
-  PushSubscription,
-  PushSubscriptionDocument,
-} from './models/push-subscription.schema';
-import {
-  TaskNotificationHistory,
-  TaskNotificationHistoryDocument,
-} from './models/task-notification-history.schema';
+import { Repository } from 'typeorm';
+import { User } from '../auth/schemas/user.schema';
+import { Employee } from '../employees/schemas/employee.schema';
+import { PushSubscription } from './schemas/push-subscription.schema';
+import { TaskNotificationHistory } from './schemas/task-notification-history.schema';
+import { RegisterPushSubscriptionDto } from './dto/push-subscription.dto';
 import {
   TaskAssignedPayload,
   TaskNotificationsGateway,
@@ -39,6 +28,11 @@ interface NotificationPayload {
   };
 }
 
+function parseUserId(value: string): number | null {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -46,20 +40,19 @@ export class NotificationsService {
   private readonly publicKey: string;
 
   constructor(
-    @InjectModel(PushSubscription.name)
-    private readonly subscriptionModel: Model<PushSubscriptionDocument>,
-    @InjectModel(TaskNotificationHistory.name)
-    private readonly taskNotificationHistoryModel:
-      Model<TaskNotificationHistoryDocument>,
-    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
-    @InjectModel(Employee.name)
-    private readonly employeeModel: Model<EmployeeDocument>,
+    @InjectRepository(PushSubscription)
+    private readonly subscriptionRepository: Repository<PushSubscription>,
+    @InjectRepository(TaskNotificationHistory)
+    private readonly taskNotificationHistoryRepository: Repository<TaskNotificationHistory>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+    @InjectRepository(Employee)
+    private readonly employeeRepository: Repository<Employee>,
     private readonly configService: ConfigService,
     private readonly taskNotificationsGateway: TaskNotificationsGateway,
   ) {
-    this.publicKey = this.configService.get<string>(
-      'WEB_PUSH_VAPID_PUBLIC_KEY',
-    ) || '';
+    this.publicKey =
+      this.configService.get<string>('WEB_PUSH_VAPID_PUBLIC_KEY') || '';
     const privateKey =
       this.configService.get<string>('WEB_PUSH_VAPID_PRIVATE_KEY') || '';
     const subject =
@@ -69,9 +62,7 @@ export class NotificationsService {
     if (this.configured) {
       webpush.setVapidDetails(subject, this.publicKey, privateKey);
     } else {
-      if (
-        this.configService.get<string>('NODE_ENV') === 'production'
-      ) {
+      if (this.configService.get<string>('NODE_ENV') === 'production') {
         throw new Error(
           'WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, and WEB_PUSH_VAPID_SUBJECT are required in production.',
         );
@@ -96,28 +87,28 @@ export class NotificationsService {
     input: RegisterPushSubscriptionDto,
     userAgent = '',
   ): Promise<{ ok: true }> {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new NotFoundException('User not found.');
-    }
-    const userObjectId = new Types.ObjectId(userId);
-    if (!(await this.userModel.exists({ _id: userObjectId }))) {
+    const id = parseUserId(userId);
+    if (!id || !(await this.userRepository.existsBy({ id }))) {
       throw new NotFoundException('User not found.');
     }
 
-    await this.subscriptionModel.updateOne(
-      { endpoint: input.endpoint },
-      {
-        $set: {
-          user: userObjectId,
-          expiration_time: input.expirationTime ?? null,
-          keys: {
-            p256dh: input.keys.p256dh,
-            auth: input.keys.auth,
-          },
-          user_agent: userAgent,
-        },
+    const subscription = await this.subscriptionRepository.findOneBy({
+      endpoint: input.endpoint,
+    });
+    const values = {
+      user_id: id,
+      endpoint: input.endpoint,
+      expiration_time: input.expirationTime ?? null,
+      keys: {
+        p256dh: input.keys.p256dh,
+        auth: input.keys.auth,
       },
-      { upsert: true, setDefaultsOnInsert: true },
+      user_agent: userAgent,
+    };
+    await this.subscriptionRepository.save(
+      subscription
+        ? Object.assign(subscription, values)
+        : this.subscriptionRepository.create(values),
     );
     return { ok: true };
   }
@@ -126,22 +117,32 @@ export class NotificationsService {
     userId: string,
     endpoint: string,
   ): Promise<{ ok: true }> {
-    await this.subscriptionModel.deleteOne({
-      endpoint,
-      user: new Types.ObjectId(userId),
-    });
+    const id = parseUserId(userId);
+    if (id) {
+      await this.subscriptionRepository.delete({
+        endpoint,
+        user_id: id,
+      });
+    }
     return { ok: true };
   }
 
   async listSubscriptions(userId: string) {
-    const subscriptions = await this.subscriptionModel
-      .find({ user: new Types.ObjectId(userId) })
-      .select('_id created_at updated_at user_agent')
-      .sort({ updated_at: -1 })
-      .lean();
+    const id = parseUserId(userId);
+    if (!id) throw new NotFoundException('User not found.');
+    const subscriptions = await this.subscriptionRepository.find({
+      where: { user_id: id },
+      select: {
+        id: true,
+        created_at: true,
+        updated_at: true,
+        user_agent: true,
+      },
+      order: { updated_at: 'DESC' },
+    });
     return {
       subscriptions: subscriptions.map((subscription) => ({
-        id: String(subscription._id),
+        id: String(subscription.id),
         created_at: subscription.created_at,
         updated_at: subscription.updated_at,
         user_agent: subscription.user_agent,
@@ -150,10 +151,12 @@ export class NotificationsService {
   }
 
   async listTaskNotifications(userId: string) {
-    const notifications = await this.taskNotificationHistoryModel
-      .find({ user: new Types.ObjectId(userId) })
-      .sort({ assigned_at: -1 })
-      .lean();
+    const id = parseUserId(userId);
+    if (!id) throw new NotFoundException('User not found.');
+    const notifications = await this.taskNotificationHistoryRepository.find({
+      where: { user_id: id },
+      order: { assigned_at: 'DESC' },
+    });
     return notifications.map((notification) => ({
       taskId: notification.task_id,
       title: notification.task_title,
@@ -182,16 +185,15 @@ export class NotificationsService {
     task: { id: number; title: string; month: string },
   ): Promise<void> {
     try {
-      const employee = await this.employeeModel
-        .findOne({ id: employeeId })
-        .select('_id')
-        .lean();
+      const employee = await this.employeeRepository.findOne({
+        where: { id: employeeId },
+        select: { id: true },
+      });
       if (!employee) return;
 
-      const user = await this.userModel
-        .findOne({ employee: employee._id })
-        .select('_id')
-        .lean();
+      const user = await this.userRepository.findOneBy({
+        employee_id: employee.id,
+      });
       if (!user) return;
 
       const payload: TaskAssignedPayload = {
@@ -201,26 +203,19 @@ export class NotificationsService {
         assignedAt: new Date().toISOString(),
       };
 
-      await this.taskNotificationHistoryModel.updateOne(
+      await this.taskNotificationHistoryRepository.upsert(
         {
-          user: user._id,
+          user_id: user.id,
           task_id: task.id,
+          task_title: task.title,
+          task_month: task.month,
+          assigned_at: payload.assignedAt,
         },
-        {
-          $set: {
-            task_title: task.title,
-            task_month: task.month,
-            assigned_at: payload.assignedAt,
-          },
-        },
-        { upsert: true, setDefaultsOnInsert: true },
+        ['user_id', 'task_id'],
       );
-      this.taskNotificationsGateway.emitTaskAssigned(
-        String(user._id),
-        payload,
-      );
+      this.taskNotificationsGateway.emitTaskAssigned(String(user.id), payload);
 
-      await this.sendToUser(String(user._id), {
+      await this.sendToUser(String(user.id), {
         title: 'RedRec — New Task Assigned',
         body: `You have been assigned a new task: ${task.title}`,
         tag: `task-assigned-${task.id}`,
@@ -243,10 +238,12 @@ export class NotificationsService {
     payload: NotificationPayload,
   ): Promise<{ sent: number; failed: number }> {
     if (!this.configured) return { sent: 0, failed: 0 };
+    const id = parseUserId(userId);
+    if (!id) throw new NotFoundException('User not found.');
 
-    const subscriptions = await this.subscriptionModel
-      .find({ user: new Types.ObjectId(userId) })
-      .lean();
+    const subscriptions = await this.subscriptionRepository.findBy({
+      user_id: id,
+    });
     let sent = 0;
     let failed = 0;
 
@@ -274,9 +271,7 @@ export class NotificationsService {
             ? error.statusCode
             : null;
         if (statusCode === 404 || statusCode === 410) {
-          await this.subscriptionModel.deleteOne({
-            _id: subscription._id,
-          });
+          await this.subscriptionRepository.delete({ id: subscription.id });
         } else {
           this.logger.warn(
             `Web Push delivery failed: ${

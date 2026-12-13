@@ -1,15 +1,17 @@
 import {
+  IsInt,
   IsEnum,
   IsIn,
   IsBoolean,
-  IsMongoId,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
+  Min,
 } from 'class-validator';
-import { UserRole } from '../models/user.schema';
+import { Type } from 'class-transformer';
+import { UserRole } from '../schemas/user.schema';
 
 export class LoginDto {
   @IsString()
@@ -43,8 +45,10 @@ export class CreateUserDto {
   @IsEnum(UserRole)
   role: UserRole;
 
-  @IsMongoId()
-  employee: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  employee: number;
 }
 
 export class UpdateUserRoleDto {

@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { AuthenticatedRequest } from '../auth/auth.guard';
 import { Roles } from '../auth/auth.decorators';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 import {
   RegisterPushSubscriptionDto,
   RemovePushSubscriptionDto,

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { hasAdminAccess } from '../auth/schemas/user.schema';
 import { ClientsService } from '../clients/clients.service';
-import { CounterService } from '../common/counter.service';
-import { getCurrentMonthKey, stripMongoMeta } from '../common/date.utils';
+import { getCurrentMonthKey } from '../common/date.utils';
 import { EmployeesService } from '../employees/employees.service';
 import { SettingsService } from '../settings/settings.service';
 import { WorkCategoriesService } from '../settings/work-categories.service';
@@ -11,7 +11,6 @@ import { LongTasksService } from '../tasks/long-tasks.service';
 import { TasksService } from '../tasks/tasks.service';
 import { RedRecMonthlyTasksService } from '../tasks/redrec-monthly-tasks.service';
 import { PublicUser } from '../auth/auth.service';
-import { hasAdminAccess, UserRole } from '../auth/models/user.schema';
 
 @Injectable()
 export class DashboardService {
@@ -23,7 +22,6 @@ export class DashboardService {
     private readonly redRecMonthlyTasksService: RedRecMonthlyTasksService,
     private readonly settingsService: SettingsService,
     private readonly workCategoriesService: WorkCategoriesService,
-    private readonly counterService: CounterService,
   ) {}
 
   async getSnapshot(month: string | undefined, currentUser: PublicUser) {
@@ -74,7 +72,7 @@ export class DashboardService {
       progressByClient.set(progress.client_id, progress);
     }
 
-    const payments = paymentsDocs.map((payment) => stripMongoMeta(payment));
+    const payments = paymentsDocs;
     const paymentsByClient: Record<number, any[]> = {};
     for (const payment of payments) {
       if (!paymentsByClient[payment.client_id]) {
@@ -83,8 +81,7 @@ export class DashboardService {
       paymentsByClient[payment.client_id].push(payment);
     }
 
-    const clients = clientsDocs.map((raw) => {
-      const client = stripMongoMeta(raw);
+    const clients = clientsDocs.map((client) => {
       const progress = progressByClient.get(client.id);
       const clientPayments = paymentsByClient[client.id] || [];
       const paid = clientPayments.reduce(
@@ -117,8 +114,7 @@ export class DashboardService {
     for (const salary of salaryDocs) {
       salaryByEmployee.set(salary.employee_id, salary);
     }
-    const employees = employeesDocs.map((raw) => {
-      const employee = stripMongoMeta(raw);
+    const employees = employeesDocs.map((employee) => {
       const salary = salaryByEmployee.get(employee.id);
       const monthBase = salary ? salary.base_salary : null;
       const base =
@@ -131,7 +127,6 @@ export class DashboardService {
       const paid = Number(salary ? salary.paid_amount || 0 : 0);
       return {
         ...employee,
-        mongoId: String(raw._id),
         month_base_salary: monthBase,
         month_bonus: bonus,
         month_deduction: deduction,
@@ -158,8 +153,7 @@ export class DashboardService {
     const statusOrder = (status: string) =>
       status === 'todo' ? 1 : status === 'in_progress' ? 2 : status === 'review' ? 3 : 4;
     const tasks = tasksDocs
-      .map((raw) => {
-        const task = stripMongoMeta(raw);
+      .map((task) => {
         const client = task.client_id ? clientsById.get(task.client_id) : null;
         const employee = task.employee_id
           ? employeesById.get(task.employee_id)
@@ -177,7 +171,7 @@ export class DashboardService {
         (a, b) => statusOrder(a.status) - statusOrder(b.status) || b.id - a.id,
       );
     const longTasks = longTasksDocs.map((raw) => {
-      const longTask = stripMongoMeta(raw);
+      const longTask = raw;
       const client = clientsById.get(longTask.client_id);
       const employee = employeesById.get(longTask.employee_id);
       return {
@@ -354,7 +348,6 @@ export class DashboardService {
       redRecMonthlyTasks,
       settings,
       workCategories,
-      counters,
     ] = await Promise.all([
       this.clientsService.findAll(),
       this.clientsService.findAllProgress(),
@@ -365,29 +358,21 @@ export class DashboardService {
       this.redRecMonthlyTasksService.findAll(),
       this.settingsService.findAll(),
       this.workCategoriesService.findAll(),
-      this.counterService.findAll(),
     ]);
 
     return {
       backup_version: 1,
       created_at: new Date().toISOString(),
       data: {
-        clients: clients.map((doc) => stripMongoMeta(doc)),
-        client_monthly_progress: clientMonthlyProgress.map((doc) =>
-          stripMongoMeta(doc),
-        ),
-        client_payments: clientPayments.map((doc) => stripMongoMeta(doc)),
-        employees: employees.map((doc) => stripMongoMeta(doc)),
-        employee_salary_records: employeeSalaryRecords.map((doc) =>
-          stripMongoMeta(doc),
-        ),
-        tasks: tasks.map((doc) => stripMongoMeta(doc)),
-        redrec_monthly_tasks: redRecMonthlyTasks.map((doc) =>
-          stripMongoMeta(doc),
-        ),
-        settings: settings.map((doc) => stripMongoMeta(doc)),
+        clients,
+        client_monthly_progress: clientMonthlyProgress,
+        client_payments: clientPayments,
+        employees,
+        employee_salary_records: employeeSalaryRecords,
+        tasks,
+        redrec_monthly_tasks: redRecMonthlyTasks,
+        settings,
         work_categories: workCategories,
-        counters,
       },
     };
   }

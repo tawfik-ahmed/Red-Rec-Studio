@@ -11,7 +11,7 @@ import {
 import { SaveTaskDto } from './dto/task.dto';
 import { TasksService } from './tasks.service';
 import { Roles } from '../auth/auth.decorators';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 
 @Controller('tasks')
 export class TasksController {

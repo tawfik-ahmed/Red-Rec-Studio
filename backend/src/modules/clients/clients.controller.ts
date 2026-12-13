@@ -12,7 +12,7 @@ import {
 import { AddPaymentDto, SaveClientDto, UpdateProgressDto } from './dto/client.dto';
 import { ClientsService } from './clients.service';
 import { Roles } from '../auth/auth.decorators';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 
 @Controller('clients')
 export class ClientsController {

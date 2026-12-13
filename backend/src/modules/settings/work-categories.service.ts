@@ -6,12 +6,9 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model } from 'mongoose';
-import {
-  WorkCategory,
-  WorkCategoryDocument,
-} from './models/work-category.schema';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { WorkCategory } from './schemas/work-category.schema';
 import { SettingsService } from './settings.service';
 import { DEFAULT_WORK_CATEGORIES } from './work-category-defaults';
 
@@ -25,13 +22,13 @@ export class WorkCategoriesService implements OnModuleInit {
   private readonly logger = new Logger(WorkCategoriesService.name);
 
   constructor(
-    @InjectModel(WorkCategory.name)
-    private readonly workCategoryModel: Model<WorkCategoryDocument>,
+    @InjectRepository(WorkCategory)
+    private readonly workCategoryRepository: Repository<WorkCategory>,
     private readonly settingsService: SettingsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
-    if ((await this.workCategoryModel.countDocuments().exec()) > 0) {
+    if ((await this.workCategoryRepository.count()) > 0) {
       await this.settingsService.deleteSetting('work_categories');
       return;
     }
@@ -41,7 +38,7 @@ export class WorkCategoriesService implements OnModuleInit {
       (setting) => setting.key === 'work_categories',
     )?.value;
     const categories = this.readLegacyCategories(legacyValue);
-    await this.workCategoryModel.insertMany(
+    await this.workCategoryRepository.insert(
       categories.map((category, order) => ({
         ...category,
         name_key: category.name.toLowerCase(),
@@ -52,13 +49,11 @@ export class WorkCategoriesService implements OnModuleInit {
   }
 
   async findAll() {
-    const categories = await this.workCategoryModel
-      .find()
-      .sort({ order: 1, _id: 1 })
-      .lean()
-      .exec();
+    const categories = await this.workCategoryRepository.find({
+      order: { order: 'ASC', id: 'ASC' },
+    });
     return categories.map((category) => ({
-      id: category._id.toString(),
+      id: String(category.id),
       name: category.name,
       responsibilities: category.responsibilities,
     }));
@@ -73,59 +68,62 @@ export class WorkCategoriesService implements OnModuleInit {
       );
     }
 
-    const categoryExists = await this.workCategoryModel.exists({
-      name_key: name.toLowerCase(),
-    });
-    if (categoryExists) {
-      throw new ConflictException('A work category with that name already exists.');
+    const name_key = name.toLowerCase();
+    if (await this.workCategoryRepository.existsBy({ name_key })) {
+      throw new ConflictException(
+        'A work category with that name already exists.',
+      );
     }
 
-    let category: WorkCategoryDocument;
     try {
-      category = await this.workCategoryModel.create({
-        name,
-        name_key: name.toLowerCase(),
-        responsibilities,
-        order: await this.workCategoryModel.countDocuments().exec(),
-      });
+      const category = await this.workCategoryRepository.save(
+        this.workCategoryRepository.create({
+          name,
+          name_key,
+          responsibilities,
+          order: await this.workCategoryRepository.count(),
+        }),
+      );
+      return {
+        id: String(category.id),
+        name: category.name,
+        responsibilities: category.responsibilities,
+      };
     } catch (error) {
-      if (
-        error &&
-        typeof error === 'object' &&
-        'code' in error &&
-        error.code === 11000
-      ) {
+      if (this.isDuplicateEntry(error)) {
         throw new ConflictException(
           'A work category with that name already exists.',
         );
       }
       throw error;
     }
-    return {
-      id: category.id,
-      name: category.name,
-      responsibilities: category.responsibilities,
-    };
   }
 
   async delete(id: string) {
-    if (!isValidObjectId(id)) {
+    const categoryId = Number(id);
+    if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
       throw new BadRequestException('Invalid work category id.');
     }
 
-    const category = await this.workCategoryModel.findById(id).exec();
+    const category = await this.workCategoryRepository.findOneBy({
+      id: categoryId,
+    });
     if (!category) throw new NotFoundException('Work category not found.');
 
-    if ((await this.workCategoryModel.countDocuments().exec()) <= 1) {
-      throw new BadRequestException(
-        'At least one work category must remain.',
-      );
+    const count = await this.workCategoryRepository.count();
+    if (count <= 1) {
+      throw new BadRequestException('At least one work category must remain.');
     }
 
-    await category.deleteOne();
-    await this.workCategoryModel
-      .updateMany({ order: { $gt: category.order } }, { $inc: { order: -1 } })
-      .exec();
+    await this.workCategoryRepository.manager.transaction(async (manager) => {
+      await manager.delete(WorkCategory, { id: categoryId });
+      await manager
+        .createQueryBuilder()
+        .update(WorkCategory)
+        .set({ order: () => '`order` - 1' })
+        .where('`order` > :order', { order: category.order })
+        .execute();
+    });
     return { ok: true };
   }
 
@@ -171,5 +169,14 @@ export class WorkCategoriesService implements OnModuleInit {
         seen.add(key);
         return true;
       });
+  }
+
+  private isDuplicateEntry(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'ER_DUP_ENTRY'
+    );
   }
 }

@@ -5,17 +5,14 @@ import {
   Injectable,
   NotFoundException,
   UnauthorizedException,
-} from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
-import { InjectModel } from "@nestjs/mongoose";
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from "crypto";
-import { Model, Types } from "mongoose";
-import { CreateUserDto, LoginDto } from "./dto/auth.dto";
-import { User, UserDocument, UserRole } from "./models/user.schema";
-import {
-  Employee,
-  EmployeeDocument,
-} from "../employees/models/employee.schema";
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'crypto';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
+import { Employee } from '../employees/schemas/employee.schema';
+import { User, UserRole } from './schemas/user.schema';
+import { CreateUserDto, LoginDto } from './dto/auth.dto';
 
 const TOKEN_LIFETIME_SECONDS = 60 * 60 * 8;
 const PASSWORD_KEY_LENGTH = 64;
@@ -26,7 +23,7 @@ export interface PublicUser {
   displayName: string;
   role: UserRole;
   isActive: boolean;
-  employee: { mongoId: string; id: number; photo_url?: string } | null;
+  employee: { id: number; photo_url?: string } | null;
   createdAt: Date;
 }
 
@@ -44,22 +41,25 @@ function derivePassword(password: string, salt: string): Promise<Buffer> {
   });
 }
 
+function parseUserId(value: string): number | null {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 @Injectable()
 export class AuthService {
   private readonly tokenSecret: string;
 
   constructor(
-    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
-    @InjectModel(Employee.name)
-    private readonly employeeModel: Model<EmployeeDocument>,
+    @InjectRepository(User) private readonly userRepository: Repository<User>,
+    @InjectRepository(Employee)
+    private readonly employeeRepository: Repository<Employee>,
+    private readonly dataSource: DataSource,
     private readonly configService: ConfigService,
   ) {
-    this.tokenSecret =
-      this.configService.get<string>("AUTH_TOKEN_SECRET") || "";
+    this.tokenSecret = this.configService.get<string>('AUTH_TOKEN_SECRET') || '';
     if (this.tokenSecret.length < 32) {
-      throw new Error(
-        "AUTH_TOKEN_SECRET must be set to at least 32 characters.",
-      );
+      throw new Error('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
     }
   }
 
@@ -67,38 +67,40 @@ export class AuthService {
     credentials: LoginDto,
   ): Promise<{ accessToken: string; user: PublicUser }> {
     const username = credentials.username.trim().toLowerCase();
-    const user = await this.userModel
-      .findOne({ username })
-      .select("+passwordHash +passwordSalt")
-      .populate("employee", "id photo_url")
-      .exec();
-    if (!user) throw new UnauthorizedException("Invalid username or password.");
+    const user = await this.userRepository
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.employee', 'employee')
+      .addSelect(['user.passwordHash', 'user.passwordSalt'])
+      .where('user.username = :username', { username })
+      .getOne();
+    if (!user) throw new UnauthorizedException('Invalid username or password.');
 
     const candidate = await derivePassword(
       credentials.password,
       user.passwordSalt,
     );
-    const storedHash = Buffer.from(user.passwordHash, "hex");
+    const storedHash = Buffer.from(user.passwordHash, 'hex');
     if (
       candidate.length !== storedHash.length ||
       !timingSafeEqual(candidate, storedHash)
     ) {
-      throw new UnauthorizedException("Invalid username or password.");
+      throw new UnauthorizedException('Invalid username or password.');
     }
     if (!user.isActive) {
-      throw new UnauthorizedException("Invalid username or password.");
+      throw new UnauthorizedException('Invalid username or password.');
     }
 
     return {
-      accessToken: this.createToken(String(user._id)),
+      accessToken: this.createToken(String(user.id)),
       user: this.toPublicUser(user),
     };
   }
 
   async getUserFromToken(token: string): Promise<PublicUser | null> {
-    const [encodedPayload, providedSignature, extra] = token.split(".");
-    if (!encodedPayload || !providedSignature || extra !== undefined)
+    const [encodedPayload, providedSignature, extra] = token.split('.');
+    if (!encodedPayload || !providedSignature || extra !== undefined) {
       return null;
+    }
 
     const expectedSignature = this.sign(encodedPayload);
     const expectedBuffer = Buffer.from(expectedSignature);
@@ -113,124 +115,128 @@ export class AuthService {
     let payload: TokenPayload;
     try {
       payload = JSON.parse(
-        Buffer.from(encodedPayload, "base64url").toString("utf8"),
+        Buffer.from(encodedPayload, 'base64url').toString('utf8'),
       );
     } catch {
       return null;
     }
     if (
-      typeof payload.sub !== "string" ||
-      typeof payload.exp !== "number" ||
-      payload.exp <= Math.floor(Date.now() / 1000) ||
-      !Types.ObjectId.isValid(payload.sub)
+      typeof payload.sub !== 'string' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= Math.floor(Date.now() / 1000)
     ) {
       return null;
     }
 
-    const user = await this.userModel
-      .findById(payload.sub)
-      .populate("employee", "id photo_url")
-      .exec();
+    const numericId = parseUserId(payload.sub);
+    if (numericId === null) return null;
+    const user = await this.userRepository.findOne({
+      where: { id: numericId },
+      relations: { employee: true },
+    });
     return user?.isActive ? this.toPublicUser(user) : null;
   }
 
   async listUsers(): Promise<PublicUser[]> {
-    const users = await this.userModel
-      .find()
-      .populate("employee", "id")
-      .sort({ createdAt: 1 })
-      .exec();
+    const users = await this.userRepository.find({
+      relations: { employee: true },
+      order: { createdAt: 'ASC' },
+    });
     return users.map((user) => this.toPublicUser(user));
   }
 
   async createUser(input: CreateUserDto): Promise<PublicUser> {
     if (input.role === UserRole.OWNER) {
       throw new ForbiddenException(
-        "Owner accounts must be provisioned directly in the database.",
+        'Owner accounts must be provisioned directly in the database.',
       );
     }
     const username = input.username.trim().toLowerCase();
-    if (await this.userModel.exists({ username })) {
-      throw new ConflictException("That username is already in use.");
+    if (await this.userRepository.existsBy({ username })) {
+      throw new ConflictException('That username is already in use.');
     }
     if (!input.employee) {
-      throw new BadRequestException("An account must be linked to an employee.");
+      throw new BadRequestException('An account must be linked to an employee.');
     }
     const employee = await this.validateEmployeeAssignment(input.employee);
 
-    const passwordSalt = randomBytes(16).toString("hex");
+    const passwordSalt = randomBytes(16).toString('hex');
     const passwordHash = (
       await derivePassword(input.password, passwordSalt)
-    ).toString("hex");
+    ).toString('hex');
+    const user = this.userRepository.create({
+      username,
+      displayName: input.displayName?.trim() || username,
+      role: input.role,
+      employee_id: employee.id,
+      employee,
+      passwordSalt,
+      passwordHash,
+    });
     try {
-      const user = await this.userModel.create({
-        username,
-        displayName: input.displayName?.trim() || username,
-        role: input.role,
-        employee: employee._id,
-        passwordSalt,
-        passwordHash,
-      });
-      await user.populate("employee", "id");
-      return this.toPublicUser(user);
+      await this.userRepository.save(user);
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === 11000
-      ) {
-        throw new ConflictException("That username is already in use.");
+      if (this.isDuplicateEntry(error)) {
+        throw new ConflictException(
+          'This username or employee account is already in use.',
+        );
       }
       throw error;
     }
+    return this.toPublicUser(user);
   }
 
   async deleteLinkedUserForEmployee(
-    employeeId: string,
+    employeeId: number,
     currentUser: PublicUser,
+    manager?: EntityManager,
   ): Promise<void> {
-    if (!Types.ObjectId.isValid(employeeId)) {
-      throw new NotFoundException("Employee not found.");
+    if (!Number.isSafeInteger(employeeId) || employeeId <= 0) {
+      throw new NotFoundException('Employee not found.');
     }
-    const linkedUser = await this.userModel
-      .findOne({ employee: new Types.ObjectId(employeeId) })
-      .select("_id")
-      .exec();
+    const repository = manager?.getRepository(User) || this.userRepository;
+    const linkedUser = await repository.findOneBy({
+      employee_id: employeeId,
+    });
     if (linkedUser) {
-      await this.deleteUser(String(linkedUser._id), currentUser);
+      await this.deleteUser(String(linkedUser.id), currentUser, manager);
     }
   }
 
-  async deleteUser(id: string, currentUser: PublicUser): Promise<void> {
-    if (!Types.ObjectId.isValid(id))
-      throw new NotFoundException("User not found.");
-    if (id === currentUser.id) {
-      throw new ForbiddenException("You cannot delete your own account.");
+  async deleteUser(
+    id: string,
+    currentUser: PublicUser,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const repository = manager?.getRepository(User) || this.userRepository;
+    const numericId = parseUserId(id);
+    if (!numericId) throw new NotFoundException('User not found.');
+    if (String(numericId) === currentUser.id) {
+      throw new ForbiddenException('You cannot delete your own account.');
     }
 
-    const target = await this.userModel.findById(id).exec();
-    if (!target) throw new NotFoundException("User not found.");
+    const target = await repository.findOneBy({ id: numericId });
+    if (!target) throw new NotFoundException('User not found.');
     if (target.role === UserRole.OWNER) {
-      throw new ForbiddenException("Owner accounts cannot be changed or deleted.");
+      throw new ForbiddenException('Owner accounts cannot be changed or deleted.');
     }
     if (
       currentUser.role === UserRole.ADMIN &&
       target.role !== UserRole.MEMBER
     ) {
-      throw new ForbiddenException(
-        "Admins can only delete member accounts.",
-      );
+      throw new ForbiddenException('Admins can only delete member accounts.');
     }
     if (
       target.role === UserRole.ADMIN &&
-      (await this.userModel.countDocuments({
-        role: { $in: [UserRole.ADMIN, UserRole.OWNER] },
+      (await repository.countBy({
+        role: In([UserRole.ADMIN, UserRole.OWNER]),
       })) <= 1
     ) {
-      throw new ForbiddenException("The last administrator account cannot be deleted.");
+      throw new ForbiddenException(
+        'The last administrator account cannot be deleted.',
+      );
     }
-    await target.deleteOne();
+    await repository.remove(target);
   }
 
   async updateUserRole(
@@ -238,41 +244,38 @@ export class AuthService {
     role: UserRole.ADMIN | UserRole.MEMBER | UserRole.OWNER,
     currentUser: PublicUser,
   ): Promise<PublicUser> {
-    if (!Types.ObjectId.isValid(id)) {
-      throw new NotFoundException("User not found.");
-    }
-    if (id === currentUser.id) {
-      throw new ForbiddenException("You cannot change your own account role.");
+    const numericId = parseUserId(id);
+    if (!numericId) throw new NotFoundException('User not found.');
+    if (String(numericId) === currentUser.id) {
+      throw new ForbiddenException('You cannot change your own account role.');
     }
 
     if (role === UserRole.OWNER) {
       if (currentUser.role !== UserRole.OWNER) {
-        throw new ForbiddenException("Only the owner can transfer ownership.");
+        throw new ForbiddenException('Only the owner can transfer ownership.');
       }
-      return this.transferOwnership(id);
+      return this.transferOwnership(numericId);
     }
 
-    const target = await this.userModel.findById(id).exec();
-    if (!target) throw new NotFoundException("User not found.");
+    const target = await this.userRepository.findOne({
+      where: { id: numericId },
+      relations: { employee: true },
+    });
+    if (!target) throw new NotFoundException('User not found.');
     if (target.role === UserRole.OWNER) {
-      throw new ForbiddenException("Owner accounts cannot be changed or deleted.");
+      throw new ForbiddenException('Owner accounts cannot be changed or deleted.');
     }
     if (
       currentUser.role === UserRole.ADMIN &&
       (target.role !== UserRole.MEMBER || role !== UserRole.ADMIN)
     ) {
       throw new ForbiddenException(
-        "Admins may promote members to admin but cannot change or demote admin accounts.",
+        'Admins may promote members to admin but cannot change or demote admin accounts.',
       );
-    }
-    if (target.role === role) {
-      await target.populate("employee", "id");
-      return this.toPublicUser(target);
     }
 
     target.role = role;
-    await target.save();
-    await target.populate("employee", "id");
+    await this.userRepository.save(target);
     return this.toPublicUser(target);
   }
 
@@ -281,60 +284,55 @@ export class AuthService {
     isActive: boolean,
     currentUser: PublicUser,
   ): Promise<PublicUser> {
-    if (!Types.ObjectId.isValid(id)) {
-      throw new NotFoundException("User not found.");
-    }
-    if (id === currentUser.id) {
-      throw new ForbiddenException("You cannot deactivate your own account.");
+    const numericId = parseUserId(id);
+    if (!numericId) throw new NotFoundException('User not found.');
+    if (String(numericId) === currentUser.id) {
+      throw new ForbiddenException('You cannot deactivate your own account.');
     }
 
-    const target = await this.userModel.findById(id).exec();
-    if (!target) throw new NotFoundException("User not found.");
+    const target = await this.userRepository.findOne({
+      where: { id: numericId },
+      relations: { employee: true },
+    });
+    if (!target) throw new NotFoundException('User not found.');
     if (target.role === UserRole.OWNER) {
-      throw new ForbiddenException("Owner accounts cannot be deactivated.");
+      throw new ForbiddenException('Owner accounts cannot be deactivated.');
     }
     if (
       currentUser.role === UserRole.ADMIN &&
       target.role !== UserRole.MEMBER
     ) {
-      throw new ForbiddenException("Admins can only manage member accounts.");
+      throw new ForbiddenException('Admins can only manage member accounts.');
     }
 
     target.isActive = isActive;
-    await target.save();
-    await target.populate("employee", "id");
+    await this.userRepository.save(target);
     return this.toPublicUser(target);
   }
 
-  private async transferOwnership(id: string): Promise<PublicUser> {
-    const session = await this.userModel.db.startSession();
-    try {
-      await session.withTransaction(async () => {
-        const target = await this.userModel.findById(id).session(session).exec();
-        if (!target) throw new NotFoundException("User not found.");
-        if (!target.isActive) {
-          throw new ForbiddenException(
-            "An inactive account cannot become the owner.",
-          );
-        }
-
-        await this.userModel.updateMany(
-          { role: UserRole.OWNER },
-          { $set: { role: UserRole.ADMIN } },
-          { session },
+  private async transferOwnership(id: number): Promise<PublicUser> {
+    await this.dataSource.transaction(async (manager) => {
+      const target = await manager.findOneBy(User, { id });
+      if (!target) throw new NotFoundException('User not found.');
+      if (!target.isActive) {
+        throw new ForbiddenException(
+          'An inactive account cannot become the owner.',
         );
-        target.role = UserRole.OWNER;
-        await target.save({ session });
-      });
-    } finally {
-      await session.endSession();
-    }
+      }
 
-    const target = await this.userModel
-      .findById(id)
-      .populate("employee", "id")
-      .exec();
-    if (!target) throw new NotFoundException("User not found.");
+      await manager.update(
+        User,
+        { role: UserRole.OWNER },
+        { role: UserRole.ADMIN },
+      );
+      await manager.update(User, { id }, { role: UserRole.OWNER });
+    });
+
+    const target = await this.userRepository.findOne({
+      where: { id },
+      relations: { employee: true },
+    });
+    if (!target) throw new NotFoundException('User not found.');
     return this.toPublicUser(target);
   }
 
@@ -344,47 +342,44 @@ export class AuthService {
       exp: Math.floor(Date.now() / 1000) + TOKEN_LIFETIME_SECONDS,
     };
     const encodedPayload = Buffer.from(JSON.stringify(payload)).toString(
-      "base64url",
+      'base64url',
     );
     return `${encodedPayload}.${this.sign(encodedPayload)}`;
   }
 
   private sign(value: string): string {
-    return createHmac("sha256", this.tokenSecret)
+    return createHmac('sha256', this.tokenSecret)
       .update(value)
-      .digest("base64url");
+      .digest('base64url');
   }
 
-  private async validateEmployeeAssignment(employeeRef: string): Promise<EmployeeDocument> {
-    if (!Types.ObjectId.isValid(employeeRef)) {
-      throw new BadRequestException("Employee reference is invalid.");
+  private async validateEmployeeAssignment(
+    employeeId: number,
+  ): Promise<Employee> {
+    if (!Number.isSafeInteger(employeeId) || employeeId <= 0) {
+      throw new BadRequestException('Employee reference is invalid.');
     }
-    const employee = await this.employeeModel.findById(employeeRef).exec();
+    const employee = await this.employeeRepository.findOneBy({ id: employeeId });
     if (!employee) {
-      throw new NotFoundException("Employee not found.");
+      throw new NotFoundException('Employee not found.');
     }
-    const query: Record<string, unknown> = {
-      employee: employee._id,
-    };
-    if (await this.userModel.exists(query)) {
+    if (await this.userRepository.existsBy({ employee_id: employee.id })) {
       throw new ConflictException(
-        "This employee is already linked to an account.",
+        'This employee is already linked to an account.',
       );
     }
     return employee;
   }
 
-  private toPublicUser(user: UserDocument): PublicUser {
-    const employee =
-      user.employee && !(user.employee instanceof Types.ObjectId)
-        ? {
-            mongoId: String(user.employee._id),
-            id: user.employee.id,
-            photo_url: user.employee.photo_url || '',
-          }
-        : null;
+  private toPublicUser(user: User): PublicUser {
+    const employee = user.employee
+      ? {
+          id: user.employee.id,
+          ...(user.employee.photo_url ? { photo_url: user.employee.photo_url } : {}),
+        }
+      : null;
     return {
-      id: String(user._id),
+      id: String(user.id),
       username: user.username,
       displayName: user.displayName,
       role: user.role,
@@ -392,5 +387,14 @@ export class AuthService {
       employee,
       createdAt: user.createdAt,
     };
+  }
+
+  private isDuplicateEntry(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'ER_DUP_ENTRY'
+    );
   }
 }

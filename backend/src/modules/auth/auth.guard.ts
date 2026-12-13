@@ -9,7 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { AuthService, PublicUser } from './auth.service';
 import { IS_PUBLIC_KEY, ROLES_KEY } from './auth.decorators';
-import { hasAdminAccess, UserRole } from './models/user.schema';
+import { hasAdminAccess, UserRole } from './schemas/user.schema';
 
 export interface AuthenticatedRequest extends Request {
   user: PublicUser;

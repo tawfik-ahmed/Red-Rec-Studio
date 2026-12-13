@@ -5,26 +5,23 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { CounterService } from '../common/counter.service';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { Employee } from './schemas/employee.schema';
+import {
+  EmployeeSalaryInstallment,
+  EmployeeSalaryRecord,
+} from './schemas/employee-salary-record.schema';
+import { AuthService, PublicUser } from '../auth/auth.service';
 import { getCurrentMonthKey } from '../common/date.utils';
-import { Task, TaskDocument } from '../tasks/models/task.schema';
-import { LongTask, LongTaskDocument } from '../tasks/models/long-task.schema';
+import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
+import { CloudinaryService } from '../uploads/cloudinary.service';
+import { MAX_IMAGE_FILE_SIZE_BYTES } from '../uploads/photo.constants';
 import {
   CreateEmployeeAccountDto,
   SaveEmployeeDto,
   UpdateSalaryDto,
 } from './dto/employee.dto';
-import {
-  EmployeeSalaryRecord,
-  EmployeeSalaryRecordDocument,
-} from './models/employee-salary-record.schema';
-import { Employee, EmployeeDocument } from './models/employee.schema';
-import { CloudinaryService } from '../uploads/cloudinary.service';
-import { AuthService, PublicUser } from '../auth/auth.service';
-import { normalizeEgyptianMobilePhone } from '../common/phone.utils';
-import { MAX_IMAGE_FILE_SIZE_BYTES } from '../uploads/photo.constants';
 
 const ALLOWED_EMPLOYEE_IMAGE_TYPES = new Set([
   'image/jpeg',
@@ -38,14 +35,13 @@ export class EmployeesService {
   private readonly logger = new Logger(EmployeesService.name);
 
   constructor(
-    @InjectModel(Employee.name)
-    private readonly employeeModel: Model<EmployeeDocument>,
-    @InjectModel(EmployeeSalaryRecord.name)
-    private readonly salaryModel: Model<EmployeeSalaryRecordDocument>,
-    @InjectModel(Task.name) private readonly taskModel: Model<TaskDocument>,
-    @InjectModel(LongTask.name)
-    private readonly longTaskModel: Model<LongTaskDocument>,
-    private readonly counterService: CounterService,
+    @InjectRepository(Employee)
+    private readonly employeeRepository: Repository<Employee>,
+    @InjectRepository(EmployeeSalaryRecord)
+    private readonly salaryRepository: Repository<EmployeeSalaryRecord>,
+    @InjectRepository(EmployeeSalaryInstallment)
+    private readonly installmentRepository: Repository<EmployeeSalaryInstallment>,
+    private readonly dataSource: DataSource,
     private readonly cloudinaryService: CloudinaryService,
     private readonly authService: AuthService,
   ) {}
@@ -55,21 +51,25 @@ export class EmployeesService {
     month: string,
     baseSalary?: number,
   ): Promise<void> {
-    const existing = await this.salaryModel
-      .findOne({ employee_id: employeeId, month })
-      .lean();
-    if (existing) return;
+    if (
+      await this.salaryRepository.existsBy({
+        employee_id: employeeId,
+        month,
+      })
+    ) {
+      return;
+    }
 
     let salary = baseSalary;
     if (salary === undefined) {
-      const employee = await this.employeeModel.findOne({ id: employeeId }).lean();
+      const employee = await this.employeeRepository.findOneBy({
+        id: employeeId,
+      });
       salary = employee ? employee.monthly_salary : 0;
     }
 
-    const id = await this.counterService.nextId('employee_salary_records');
     try {
-      await this.salaryModel.create({
-        id,
+      await this.salaryRepository.insert({
         employee_id: employeeId,
         month,
         base_salary: salary || 0,
@@ -77,33 +77,39 @@ export class EmployeesService {
         deduction: 0,
         paid_amount: 0,
         paid_date: '',
-        payments: [],
         notes: '',
       });
-    } catch (error: any) {
-      if (error?.code !== 11000) throw error;
+    } catch (error) {
+      if (!this.isDuplicateEntry(error)) throw error;
     }
   }
 
   findAll() {
-    return this.employeeModel.find().sort({ id: 1 }).lean();
+    return this.employeeRepository.find({ order: { id: 'ASC' } });
   }
 
-  findSalaryForMonth(month: string) {
-    return this.salaryModel.find({ month }).lean();
+  async findSalaryForMonth(month: string) {
+    const records = await this.salaryRepository.find({
+      where: { month },
+      relations: { installments: true },
+    });
+    return records.map((record) => this.withPayments(record));
   }
 
-  findAllSalaryRecords() {
-    return this.salaryModel.find().lean();
+  async findAllSalaryRecords() {
+    const records = await this.salaryRepository.find({
+      relations: { installments: true },
+    });
+    return records.map((record) => this.withPayments(record));
   }
 
   async updateEmployeePhone(id: number, phone: string) {
     const normalizedPhone = normalizeEgyptianMobilePhone(phone);
-    const result = await this.employeeModel.updateOne(
+    const result = await this.employeeRepository.update(
       { id },
-      { $set: { phone: normalizedPhone } },
+      { phone: normalizedPhone },
     );
-    if (result.matchedCount === 0) {
+    if (result.affected === 0) {
       throw new NotFoundException('Employee not found.');
     }
     return { id, phone: normalizedPhone };
@@ -125,7 +131,7 @@ export class EmployeesService {
       (!responsibilitiesEnglish && legacyResponsibilitiesIsArabic
         ? legacyResponsibilities
         : '');
-    const data = {
+    const data: Partial<Employee> = {
       name_ar: payload.name_ar,
       name_en: payload.name_en || '',
       role: payload.role || '',
@@ -136,30 +142,43 @@ export class EmployeesService {
       responsibilities_en: responsibilitiesEnglish,
       avatar_color: payload.avatar_color || '#EF0606',
       status: payload.status || 'active',
-      ...(payload.photo_url !== undefined ? { photo_url: payload.photo_url } : {}),
+      ...(payload.photo_url !== undefined
+        ? { photo_url: payload.photo_url }
+        : {}),
     };
 
-    const id = payload.id
-      ? Number(payload.id)
-      : await this.counterService.nextId('employees');
+    let employeeId: number;
     if (payload.id) {
-      const existingEmployee = await this.employeeModel
-        .findOne({ id })
-        .select('_id')
-        .lean();
-      if (!existingEmployee) throw new NotFoundException('Employee not found.');
-      await this.employeeModel.updateOne({ id }, { $set: data });
-      await this.ensureEmployeeMonth(id, targetMonth, data.monthly_salary);
-      await this.salaryModel.updateOne(
-        { employee_id: id, month: targetMonth },
-        { $set: { base_salary: data.monthly_salary } },
+      employeeId = Number(payload.id);
+      if (!(await this.employeeRepository.existsBy({ id: employeeId }))) {
+        throw new NotFoundException('Employee not found.');
+      }
+      await this.employeeRepository.update({ id: employeeId }, data);
+      await this.ensureEmployeeMonth(
+        employeeId,
+        targetMonth,
+        data.monthly_salary,
       );
-      return { id, mongoId: String(existingEmployee._id) };
-    } else {
-      const employee = await this.employeeModel.create({ id, ...data });
-      await this.ensureEmployeeMonth(id, targetMonth, data.monthly_salary);
-      return { id, mongoId: String(employee._id) };
+      await this.salaryRepository.update(
+        { employee_id: employeeId, month: targetMonth },
+        { base_salary: data.monthly_salary || 0 },
+      );
+      return { id: employeeId };
     }
+
+    const employee = await this.employeeRepository.save(
+      this.employeeRepository.create({
+        ...data,
+        created_at: new Date().toISOString(),
+      }),
+    );
+    employeeId = employee.id;
+    await this.ensureEmployeeMonth(
+      employeeId,
+      targetMonth,
+      data.monthly_salary,
+    );
+    return { id: employeeId };
   }
 
   async createWithAccount(
@@ -202,11 +221,11 @@ export class EmployeesService {
           `employee-${employee.id}`,
         );
         uploadedPhotoUrl = uploaded.url;
-        const updateResult = await this.employeeModel.updateOne(
+        const updateResult = await this.employeeRepository.update(
           { id: employee.id },
-          { $set: { photo_url: uploadedPhotoUrl } },
+          { photo_url: uploadedPhotoUrl },
         );
-        if (updateResult.matchedCount === 0) {
+        if (updateResult.affected === 0) {
           throw new NotFoundException('Employee not found.');
         }
         photoSaved = true;
@@ -217,27 +236,35 @@ export class EmployeesService {
         displayName: payload.name_ar,
         password: payload.password,
         role: payload.authRole,
-        employee: employee.mongoId,
+        employee: employee.id,
       });
 
-      return { user, employee: { ...employee, photo_url: uploadedPhotoUrl } };
+      return {
+        user,
+        employee: { ...employee, photo_url: uploadedPhotoUrl },
+      };
     } catch (error) {
       try {
         if (uploadedPhotoUrl && !photoSaved) {
           await this.cloudinaryService.deleteImageByUrl(uploadedPhotoUrl);
         }
-        const failedEmployee = await this.employeeModel
-          .findOne({ id: employee.id })
-          .select('photo_url')
-          .lean();
+        const failedEmployee = await this.employeeRepository.findOne({
+          where: { id: employee.id },
+          select: { id: true, photo_url: true },
+        });
         if (failedEmployee) {
-          await this.removeEmployeeRecords(employee.id, failedEmployee.photo_url);
+          await this.removeEmployeeRecords(
+            employee.id,
+            failedEmployee.photo_url,
+          );
         }
       } catch (cleanupError) {
         const creationMessage =
           error instanceof Error ? error.message : 'Unknown creation error.';
         const cleanupMessage =
-          cleanupError instanceof Error ? cleanupError.message : 'Unknown cleanup error.';
+          cleanupError instanceof Error
+            ? cleanupError.message
+            : 'Unknown cleanup error.';
         throw new InternalServerErrorException(
           `Account creation failed (${creationMessage}); employee cleanup also failed (${cleanupMessage}).`,
         );
@@ -247,44 +274,49 @@ export class EmployeesService {
   }
 
   async deleteEmployee(id: number, currentUser: PublicUser): Promise<void> {
-    const employee = await this.employeeModel
-      .findOne({ id })
-      .select('_id photo_url')
-      .lean();
+    const employee = await this.employeeRepository.findOne({
+      where: { id },
+      select: { id: true, photo_url: true },
+    });
     if (!employee) {
       throw new NotFoundException('Employee not found.');
     }
 
-    await this.authService.deleteLinkedUserForEmployee(
-      String(employee._id),
-      currentUser,
-    );
-    await this.removeEmployeeRecords(id, employee.photo_url);
+    await this.dataSource.transaction(async (manager) => {
+      await this.authService.deleteLinkedUserForEmployee(
+        id,
+        currentUser,
+        manager,
+      );
+      const result = await manager.delete(Employee, { id });
+      if (result.affected === 0) {
+        throw new NotFoundException('Employee not found.');
+      }
+    });
+    await this.removeEmployeePhoto(employee.photo_url);
   }
 
   private async removeEmployeeRecords(
     id: number,
     photoUrl?: string,
   ): Promise<void> {
-    const [deleteResult] = await Promise.all([
-      this.employeeModel.deleteOne({ id }),
-      this.salaryModel.deleteMany({ employee_id: id }),
-      this.taskModel.updateMany({ employee_id: id }, { $set: { employee_id: null } }),
-      this.longTaskModel.deleteMany({ employee_id: id }),
-    ]);
-    if (deleteResult.deletedCount === 0) {
+    const result = await this.dataSource.manager.delete(Employee, { id });
+    if (result.affected === 0) {
       throw new NotFoundException('Employee not found.');
     }
 
-    if (photoUrl) {
-      try {
-        await this.cloudinaryService.deleteImageByUrl(photoUrl);
-      } catch (error) {
-        this.logger.warn(
-          'Employee was deleted, but photo cleanup failed.',
-          error instanceof Error ? error.stack : String(error),
-        );
-      }
+    await this.removeEmployeePhoto(photoUrl);
+  }
+
+  private async removeEmployeePhoto(photoUrl?: string): Promise<void> {
+    if (!photoUrl) return;
+    try {
+      await this.cloudinaryService.deleteImageByUrl(photoUrl);
+    } catch (error) {
+      this.logger.warn(
+        'Employee was deleted, but photo cleanup failed.',
+        error instanceof Error ? error.stack : String(error),
+      );
     }
   }
 
@@ -300,10 +332,19 @@ export class EmployeesService {
     const paidDate = payments
       ? payments.map((payment) => payment.date).sort().pop() || ''
       : payload.paid_date || '';
-    await this.salaryModel.updateOne(
-      { employee_id: employeeId, month },
-      {
-        $set: {
+
+    await this.dataSource.transaction(async (manager) => {
+      const salary = await manager.findOneBy(EmployeeSalaryRecord, {
+        employee_id: employeeId,
+        month,
+      });
+      if (!salary) {
+        throw new NotFoundException('Salary record not found.');
+      }
+      await manager.update(
+        EmployeeSalaryRecord,
+        { id: salary.id },
+        {
           base_salary: Number(payload.base_salary || 0),
           bonus: Number(payload.bonus || 0),
           deduction: Number(payload.deduction || 0),
@@ -311,17 +352,57 @@ export class EmployeesService {
             ? payments.reduce((total, payment) => total + payment.amount, 0)
             : Number(payload.paid_amount || 0),
           paid_date: paidDate,
-          ...(payments !== undefined ? { payments } : {}),
           notes: payload.notes || '',
         },
-      },
-    );
-    if (payload.sync_base) {
-      await this.employeeModel.updateOne(
-        { id: employeeId },
-        { $set: { monthly_salary: Number(payload.base_salary || 0) } },
       );
-    }
+
+      if (payments !== undefined) {
+        await manager.delete(EmployeeSalaryInstallment, {
+          salary_record_id: salary.id,
+        });
+        if (payments.length > 0) {
+          await manager.insert(
+            EmployeeSalaryInstallment,
+            payments.map((payment) => ({
+              ...payment,
+              salary_record_id: salary.id,
+            })),
+          );
+        }
+      }
+
+      if (payload.sync_base) {
+        const result = await manager.update(
+          Employee,
+          { id: employeeId },
+          { monthly_salary: Number(payload.base_salary || 0) },
+        );
+        if (result.affected === 0) {
+          throw new NotFoundException('Employee not found.');
+        }
+      }
+    });
     return { ok: true };
+  }
+
+  private withPayments(record: EmployeeSalaryRecord) {
+    const { installments, ...salaryRecord } = record;
+    return {
+      ...salaryRecord,
+      payments: installments.map(({ amount, date, notes }) => ({
+        amount,
+        date,
+        notes,
+      })),
+    };
+  }
+
+  private isDuplicateEntry(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'ER_DUP_ENTRY'
+    );
   }
 }

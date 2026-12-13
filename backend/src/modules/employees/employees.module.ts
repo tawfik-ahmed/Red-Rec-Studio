@@ -1,15 +1,15 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
-import { AuthModule } from '../auth/auth.module';
-import { CounterModule } from '../common/counter.module';
-import { CloudinaryModule } from '../uploads/cloudinary.module';
-import { Task, TaskSchema } from '../tasks/models/task.schema';
-import { LongTask, LongTaskSchema } from '../tasks/models/long-task.schema';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { User } from '../auth/schemas/user.schema';
+import { Employee } from './schemas/employee.schema';
 import {
+  EmployeeSalaryInstallment,
   EmployeeSalaryRecord,
-  EmployeeSalaryRecordSchema,
-} from './models/employee-salary-record.schema';
-import { Employee, EmployeeSchema } from './models/employee.schema';
+} from './schemas/employee-salary-record.schema';
+import { LongTask } from '../tasks/schemas/long-task.schema';
+import { Task } from '../tasks/schemas/task.schema';
+import { AuthModule } from '../auth/auth.module';
+import { CloudinaryModule } from '../uploads/cloudinary.module';
 import {
   EmployeesController,
   SalariesController,
@@ -19,17 +19,18 @@ import { EmployeesService } from './employees.service';
 @Module({
   imports: [
     AuthModule,
-    CounterModule,
     CloudinaryModule,
-    MongooseModule.forFeature([
-      { name: Employee.name, schema: EmployeeSchema },
-      { name: EmployeeSalaryRecord.name, schema: EmployeeSalaryRecordSchema },
-      { name: Task.name, schema: TaskSchema },
-      { name: LongTask.name, schema: LongTaskSchema },
+    TypeOrmModule.forFeature([
+      Employee,
+      EmployeeSalaryRecord,
+      EmployeeSalaryInstallment,
+      Task,
+      LongTask,
+      User,
     ]),
   ],
   controllers: [EmployeesController, SalariesController],
   providers: [EmployeesService],
-  exports: [EmployeesService, MongooseModule],
+  exports: [EmployeesService],
 })
 export class EmployeesModule {}

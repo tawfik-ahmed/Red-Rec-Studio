@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Param, Post } from '@nestjs/common';
 import { Roles } from '../auth/auth.decorators';
-import { UserRole } from '../auth/models/user.schema';
+import { UserRole } from '../auth/schemas/user.schema';
 import { CreateWorkCategoryDto } from './dto/work-category.dto';
 import { WorkCategoriesService } from './work-categories.service';
 
