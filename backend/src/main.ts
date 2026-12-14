@@ -57,7 +57,7 @@ async function bootstrap() {
     configuredOrigins
       ? configuredOrigins.split(",")
       : isProduction
-        ? ["https://red-rec-studios.vercel.app"]
+        ? ["https://red-rec-studio.onrender.com"]
         : ["http://localhost:5173"]
   )
     .map((origin) => origin.trim())
