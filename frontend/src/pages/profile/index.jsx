@@ -113,9 +113,30 @@ function NotificationSettings({ push, t }) {
             )}
             {push.enabled ? t.disableNotifications : t.enableNotifications}
           </button>
+          {push.enabled && (
+            <button
+              type="button"
+              disabled={push.busy}
+              onClick={push.test}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#D3CCC7]/25 px-4 py-2.5 text-sm font-bold disabled:opacity-60"
+            >
+              {push.busy && <LoadingSpinner />}
+              {t.testNotification}
+            </button>
+          )}
         </div>
       )}
 
+      {push.testStatus && (
+        <p
+          role="status"
+          className="mt-3 text-sm font-semibold text-emerald-500"
+        >
+          {push.testStatus === 'sent'
+            ? t.notificationTestSent
+            : t.notificationTestNoSubscriptions}
+        </p>
+      )}
       {permissionDenied && (
         <p className="mt-3 text-sm font-semibold text-[#EF0606]">
           {t.notificationsPermissionDenied}
@@ -141,6 +162,7 @@ export default function ProfilePage() {
     onUploadPhoto,
     onRemovePhoto,
     onUpdatePhone,
+    onChangePassword,
     onExportSalaryStatement,
     salaryPdfPending = false,
     pushNotifications,
@@ -152,6 +174,11 @@ export default function ProfilePage() {
     ((user.role === 'admin' || user.role === 'owner') ||
       String(user.employee?.id) === String(employee.id));
   const [phoneDraft, setPhoneDraft] = useState(employee?.phone || '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const [editingPhone, setEditingPhone] = useState(false);
   const name = employee
     ? lang === 'ar'
@@ -184,6 +211,24 @@ export default function ProfilePage() {
   const completedTasks = employeeTasks.filter((task) => task.status === 'delivered');
   const incompleteTasks = employeeTasks.filter((task) => task.status !== 'delivered');
   const photoActionPending = pendingKey === 'profile-photo-upload' || pendingKey === 'profile-photo-remove';
+
+  const changePassword = async (event) => {
+    event.preventDefault();
+    setPasswordMessage('');
+    setPasswordError('');
+    if (newPassword !== confirmPassword) {
+      setPasswordError(t.passwordMismatch);
+      return;
+    }
+    const changed = await run('password-change', () =>
+      onChangePassword(currentPassword, newPassword)
+    );
+    if (!changed) return;
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordMessage(t.passwordChanged);
+  };
 
   useEffect(() => {
     setPhoneDraft(employee?.phone || '');
@@ -246,6 +291,69 @@ export default function ProfilePage() {
       </section>
 
       <NotificationSettings push={pushNotifications} t={t} />
+
+      <section className="bento-card p-5 sm:p-6">
+        <h2 className="text-lg font-black">{t.changePassword}</h2>
+        <form onSubmit={changePassword} className="mt-4 grid gap-3 sm:grid-cols-3">
+          <label className="space-y-2 text-sm font-bold">
+            <span>{t.currentPassword}</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              maxLength={128}
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              className="w-full rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-4 py-3 text-sm outline-none focus:border-[#EF0606] dark:bg-white/5"
+              dir="ltr"
+            />
+          </label>
+          <label className="space-y-2 text-sm font-bold">
+            <span>{t.newPassword}</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={10}
+              maxLength={128}
+              required
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              className="w-full rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-4 py-3 text-sm outline-none focus:border-[#EF0606] dark:bg-white/5"
+              dir="ltr"
+            />
+          </label>
+          <label className="space-y-2 text-sm font-bold">
+            <span>{t.confirmPassword}</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={10}
+              maxLength={128}
+              required
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              className="w-full rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-4 py-3 text-sm outline-none focus:border-[#EF0606] dark:bg-white/5"
+              dir="ltr"
+            />
+          </label>
+          {(passwordError || passwordMessage) && (
+            <p
+              role={passwordError ? 'alert' : 'status'}
+              className={`text-sm font-semibold sm:col-span-3 ${passwordError ? 'text-[#EF0606]' : 'text-emerald-500'}`}
+            >
+              {passwordError || passwordMessage}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={pendingKey === 'password-change'}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EF0606] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-60 sm:col-span-3"
+          >
+            {pendingKey === 'password-change' && <LoadingSpinner />}
+            {t.changePassword}
+          </button>
+        </form>
+      </section>
 
       {error && (
         <p role="alert" className="text-sm font-semibold text-[#EF0606]">{error}</p>
@@ -387,14 +495,14 @@ export default function ProfilePage() {
 
             <section
               dir={lang === 'ar' ? 'rtl' : 'ltr'}
-              className="bento-card flex h-[70vh] min-h-[360px] max-h-[720px] min-w-0 flex-col gap-5 overflow-hidden p-5 sm:p-6"
+              className="bento-card flex min-w-0 flex-col gap-5 p-5 sm:p-6"
             >
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-5 w-5 text-[#EF0606]" />
                 <h2 className="text-lg font-black">{t.myTasks}</h2>
                 <span className="text-xs opacity-60">({employeeTasks.length})</span>
               </div>
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pe-1">
+              <div className="space-y-5 pe-1">
                 <div className="space-y-3">
                   <h3 className="flex items-center gap-2 text-sm font-bold text-emerald-500">
                     <CheckCircle2 className="h-4 w-4" />{t.completedTasks}

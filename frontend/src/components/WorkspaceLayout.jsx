@@ -93,6 +93,14 @@ export default function WorkspaceLayout() {
     redRecMonthlyTaskModal,
     setRedRecMonthlyTaskModal
   } = useAppStore();
+  const openLongTaskModal = useCallback(
+    (data) => setLongTaskModal({ open: true, data }),
+    [setLongTaskModal]
+  );
+  const openRedRecMonthlyTaskModal = useCallback(
+    (data) => setRedRecMonthlyTaskModal({ open: true, data }),
+    [setRedRecMonthlyTaskModal]
+  );
   const currentUserQuery = useCurrentUserQuery();
   const authUser = currentUserQuery.data || null;
   const authReady = currentUserQuery.isFetched;
@@ -193,6 +201,34 @@ export default function WorkspaceLayout() {
 
   const t = TRANSLATIONS[lang] || TRANSLATIONS.ar;
   const isAdmin = authUser?.role === 'admin' || authUser?.role === 'owner';
+  const taskNotificationItems = taskNotifications.notifications.map(
+    (notification) => {
+      if (String(notification.month) !== String(snapshot?.month)) {
+        return { ...notification, isDone: Boolean(notification.isDone) };
+      }
+
+      const task =
+        notification.taskType === 'monthly'
+          ? (snapshot?.longTasks || []).find(
+              (item) => Number(item.id) === Number(notification.taskId)
+            )
+          : notification.taskType === 'redrec'
+            ? (snapshot?.redRecMonthlyTasks || []).find(
+                (item) => Number(item.id) === Number(notification.taskId)
+              )
+            : (snapshot?.tasks || []).find(
+                (item) => Number(item.id) === Number(notification.taskId)
+              );
+      if (!task) return notification;
+      const isDone =
+        notification.taskType === 'monthly'
+          ? Number(task.completed_count || 0) >= Number(task.target_count || 0)
+          : notification.taskType === 'redrec'
+            ? Number(task.progress_percent || 0) >= 100
+            : task.status === 'delivered';
+      return { ...notification, isDone };
+    }
+  );
 
   const notify = useCallback((msg) => {
     setToast(msg);
@@ -215,10 +251,26 @@ export default function WorkspaceLayout() {
   }, [navigate, snapshot]);
 
   const openTaskNotification = useCallback((notification) => {
-    openTaskDetails(notification.taskId).catch(() => {
-      navigate('/my-tasks');
-    });
-  }, [navigate, openTaskDetails]);
+    if (notification.month) setMonth(notification.month);
+    const taskId = encodeURIComponent(notification.taskId);
+    if (
+      notification.taskType === 'weekly' ||
+      notification.taskType === 'single' ||
+      notification.taskType === 'extra'
+    ) {
+      navigate(`/my-tasks?task=${taskId}`);
+      return;
+    }
+
+    const type = notification.taskType === 'redrec' ? 'redrec' : 'monthly';
+    navigate(
+      `/tasks?type=${type}&task=${taskId}${
+        notification.month
+          ? `&month=${encodeURIComponent(notification.month)}`
+          : ''
+      }`
+    );
+  }, [navigate, setMonth]);
 
   useEffect(() => {
     localStorage.removeItem('redrec-access-token');
@@ -305,20 +357,73 @@ export default function WorkspaceLayout() {
   }, [accent]);
 
   useEffect(() => {
-    const taskId = new URLSearchParams(location.search).get('task');
-    if (!taskId || !authUser) return;
+    const params = new URLSearchParams(location.search);
+    const taskId = params.get('task');
+    const taskType = params.get('notificationTaskType');
+    if (
+      !taskId ||
+      !authUser ||
+      location.pathname !== '/my-tasks' ||
+      taskType
+    ) return;
 
     openTaskDetails(taskId)
       .then(() => navigate('/my-tasks', { replace: true }))
       .catch(() => navigate('/my-tasks', { replace: true }));
-  }, [authUser, location.search, navigate, openTaskDetails]);
+  }, [authUser, location.pathname, location.search, navigate, openTaskDetails]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const notificationTaskId = params.get('notificationTaskId');
+    const notificationTaskType = params.get('notificationTaskType');
+    if (!notificationTaskId || !notificationTaskType || !authUser) return;
+    let active = true;
+    const markAsRead = async () => {
+      try {
+        await window.redrecAPI.markTaskNotificationRead(
+          notificationTaskId,
+          notificationTaskType
+        );
+      } catch (error) {
+        console.error('Unable to mark the opened task notification as read:', error);
+        notify(t.notificationReadFailed);
+      }
+      if (!active) return;
+      params.delete('notificationTaskId');
+      params.delete('notificationTaskType');
+      const query = params.toString();
+      navigate(
+        `${location.pathname}${query ? `?${query}` : ''}`,
+        { replace: true }
+      );
+    };
+    markAsRead();
+    return () => {
+      active = false;
+    };
+  }, [
+    authUser,
+    location.pathname,
+    location.search,
+    navigate,
+    notify,
+    t.notificationReadFailed
+  ]);
+
+  useEffect(() => {
+    if (location.pathname !== '/tasks') return;
+    const targetMonth = new URLSearchParams(location.search).get('month');
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(targetMonth || '')) {
+      setMonth(targetMonth);
+    }
+  }, [location.pathname, location.search, setMonth]);
 
   const chooseAccent = (nextAccent) => {
     setAccent(nextAccent);
     if (authUser) localStorage.setItem(`redrec-accent:${authUser.id}`, nextAccent);
   };
 
-  const renderAccentPicker = (placement = '') => (
+  const renderAccentPicker = (placement = '', compact = false) => (
     <div className={`relative ${placement}`}>
       <button
         type="button"
@@ -326,10 +431,12 @@ export default function WorkspaceLayout() {
         aria-expanded={accentPickerOpen}
         title={t.accentColor}
         onClick={() => setAccentPickerOpen((open) => !open)}
-        className="inline-flex items-center gap-1.5 rounded-full border border-[#D3CCC7]/25 bg-black/5 px-2.5 py-1.5 text-xs font-bold hover:border-[#EF0606] dark:bg-white/5"
+        className={`inline-flex items-center rounded-full border border-[#D3CCC7]/25 bg-black/5 text-xs font-bold hover:border-[#EF0606] dark:bg-white/5 ${
+          compact ? 'h-7 w-7 justify-center p-0' : 'gap-1.5 px-2.5 py-1.5'
+        }`}
       >
         <Palette className="h-3.5 w-3.5 text-[#EF0606]" />
-        <span className="hidden sm:inline lg:hidden">{t.accentColor}</span>
+        <span className={compact ? 'hidden' : 'hidden sm:inline lg:hidden'}>{t.accentColor}</span>
       </button>
       {accentPickerOpen && (
         <div
@@ -423,7 +530,19 @@ export default function WorkspaceLayout() {
   });
 
   const handleExportClientPdf = (client) => runPdfAction(`client-pdf-${client.id}`, async () => {
-    const html = buildClientStatementHtml({ client, month, brandAssets });
+    const tasks = (snapshot?.tasks || []).filter(
+      (task) => Number(task.client_id) === Number(client.id)
+    );
+    const longTasks = (snapshot?.longTasks || []).filter(
+      (task) => Number(task.client_id) === Number(client.id)
+    );
+    const html = buildClientStatementHtml({
+      client,
+      month,
+      brandAssets,
+      tasks,
+      longTasks,
+    });
     const clientFileName = client.name_ar || client.name_en || 'client';
     const safeName = clientFileName.replace(/[^a-zA-Z0-9\u0600-\u06FF-_ ]/g, '');
     const res = await window.redrecAPI.exportPdf({
@@ -526,6 +645,7 @@ export default function WorkspaceLayout() {
     clients: {
       snapshot, t, lang, isAdmin, searchQuery,
       onOpenClientModal: (data) => setClientModal({ open: true, data }),
+      onOpenTaskModal: (data) => setTaskModal({ open: true, data }),
       onDeleteClient: (id) => deleteClientMutation.mutateAsync(id),
       onUploadLogo: (clientId) =>
         uploadClientPhotoMutation.mutateAsync(clientId),
@@ -555,15 +675,14 @@ export default function WorkspaceLayout() {
       },
       onOpenLongTaskModal: (data) => {
         navigate('/tasks');
-        setLongTaskModal({ open: true, data });
+        openLongTaskModal(data);
       }
     },
     tasks: {
       snapshot, t, lang, month, isAdmin, searchQuery,
       onOpenTaskModal: (data) => setTaskModal({ open: true, data }),
-      onOpenLongTaskModal: (data) => setLongTaskModal({ open: true, data }),
-      onOpenRedRecMonthlyTaskModal: (data) =>
-        setRedRecMonthlyTaskModal({ open: true, data }),
+      onOpenLongTaskModal: openLongTaskModal,
+      onOpenRedRecMonthlyTaskModal: openRedRecMonthlyTaskModal,
       onQuickStatusChange: (task, status) =>
         saveTaskMutation.mutateAsync({ ...task, status }),
       onDeleteLongTask: (taskId) =>
@@ -575,7 +694,7 @@ export default function WorkspaceLayout() {
     myTasks: {
       snapshot, employeeId: authUser.employee?.id, t, lang, month,
       onOpenTaskModal: (data) => setTaskModal({ open: true, data }),
-      onOpenLongTaskModal: (data) => setLongTaskModal({ open: true, data })
+      onOpenLongTaskModal: openLongTaskModal
     },
     profile: {
       user: authUser, employee: currentEmployee,
@@ -608,6 +727,19 @@ export default function WorkspaceLayout() {
         }
         notify(t.phoneUpdated);
         return true;
+      },
+      onChangePassword: async (currentPassword, newPassword) => {
+        try {
+          return await window.redrecAPI.changeOwnPassword(
+            currentPassword,
+            newPassword
+          );
+        } catch (passwordError) {
+          if (passwordError?.status === 400) {
+            throw new Error(t.currentPasswordIncorrect);
+          }
+          throw passwordError;
+        }
       },
       pushNotifications,
       onLogout: handleLogout
@@ -706,7 +838,25 @@ export default function WorkspaceLayout() {
 
         <div className="min-w-0 flex-1">
         {/* Top Glass Header */}
-        <header className="toolbar-glass mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[22px] px-4 py-3.5 sm:px-5">
+        <header className="toolbar-glass mb-4 grid grid-cols-1 items-center gap-2 rounded-[22px] px-3 py-2.5 sm:px-4 lg:mb-6 lg:flex lg:flex-wrap lg:justify-between lg:gap-4 lg:px-5 lg:py-3.5">
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
+            <div className="h-7 w-7 shrink-0 rounded-lg bg-black p-0.5">
+              <img
+                src={brandAssets.markWhite || '/assets/brand/mark-white.png'}
+                alt="RedRec"
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-50 ltr:left-3 rtl:right-3" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                className="h-8 w-full rounded-full border border-[#D3CCC7]/25 bg-black/5 py-1 text-xs outline-none focus:border-[#EF0606] dark:bg-white/5 ltr:pl-8 ltr:pr-3 rtl:pr-8 rtl:pl-3"
+              />
+            </div>
+          </div>
           <div className="hidden items-center gap-3.5 lg:flex">
             {theme === 'dark' && brandAssets.wordmarkDark ? (
               <div className="flex items-center gap-3">
@@ -735,8 +885,8 @@ export default function WorkspaceLayout() {
           </div>
 
           {/* Search & Month & Controls */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
+          <div className="flex w-full flex-nowrap items-center justify-between gap-1 lg:w-auto lg:flex-wrap lg:justify-start lg:gap-2.5">
+            <div className="relative hidden lg:block">
               <Search className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-50 ltr:left-3 rtl:right-3" />
               <input
                 value={searchQuery}
@@ -747,7 +897,7 @@ export default function WorkspaceLayout() {
             </div>
 
             {/* Month Switcher */}
-            <div className="inline-flex items-center gap-1 rounded-full border border-[#D3CCC7]/25 bg-black/5 px-2 py-1 dark:bg-white/5">
+            <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#D3CCC7]/25 bg-black/5 px-1.5 py-1 dark:bg-white/5">
               <button
                 type="button"
                 disabled={snapshotLoading}
@@ -756,8 +906,9 @@ export default function WorkspaceLayout() {
               >
                 {lang === 'ar' ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
               </button>
-              <span className="inline-flex items-center gap-2 px-2 text-xs font-bold">
-                {formatMonthLabel(month, lang)}
+              <span className="inline-flex items-center gap-1 px-1 text-xs font-bold">
+                <span className="sm:hidden">{formatMonthLabel(month, lang, true)}</span>
+                <span className="hidden sm:inline">{formatMonthLabel(month, lang)}</span>
                 {snapshotLoading && <LoadingSpinner className="text-[#EF0606]" />}
               </span>
               <button
@@ -775,25 +926,30 @@ export default function WorkspaceLayout() {
               type="button"
               disabled={pendingAppAction !== null}
               onClick={toggleLang}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#D3CCC7]/25 bg-black/5 px-3 py-1.5 text-xs font-extrabold hover:border-[#EF0606] dark:bg-white/5 disabled:opacity-60 cursor-pointer"
+              aria-label={t.langSwitch}
+              title={t.langSwitch}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#D3CCC7]/25 bg-black/5 p-0 text-xs font-extrabold hover:border-[#EF0606] dark:bg-white/5 disabled:opacity-60 cursor-pointer lg:h-auto lg:w-auto lg:px-3 lg:py-1.5"
             >
               {pendingAppAction === 'language' ? (
                 <LoadingSpinner className="text-[#EF0606]" />
               ) : (
                 <Languages className="h-3.5 w-3.5 text-[#EF0606]" />
               )}
-              <span>{t.langSwitch}</span>
+              <span className="hidden lg:inline">{t.langSwitch}</span>
             </button>
 
-            <TaskNotificationBell
-              notifications={taskNotifications.notifications}
-              unreadCount={taskNotifications.unreadCount}
-              onMarkNotificationRead={taskNotifications.markNotificationRead}
-              onOpenNotification={openTaskNotification}
-              t={t}
-            />
+            <div className="shrink-0">
+              <TaskNotificationBell
+                notifications={taskNotificationItems}
+                unreadCount={taskNotifications.unreadCount}
+                onMarkAllRead={taskNotifications.markAllRead}
+                onMarkNotificationRead={taskNotifications.markNotificationRead}
+                onOpenNotification={openTaskNotification}
+                t={t}
+              />
+            </div>
 
-            {renderAccentPicker('lg:hidden')}
+            {renderAccentPicker('lg:hidden', true)}
 
             {/* Theme Toggle */}
             <button
@@ -801,7 +957,7 @@ export default function WorkspaceLayout() {
               disabled={pendingAppAction !== null}
               onClick={toggleTheme}
               title={theme === 'dark' ? t.lightMode : t.darkMode}
-              className="inline-flex items-center justify-center rounded-full border border-[#D3CCC7]/25 bg-black/5 p-2 hover:border-[#EF0606] dark:bg-white/5 disabled:opacity-60 cursor-pointer"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#D3CCC7]/25 bg-black/5 p-0 hover:border-[#EF0606] dark:bg-white/5 disabled:opacity-60 cursor-pointer"
             >
               {pendingAppAction === 'theme' ? (
                 <LoadingSpinner />
@@ -817,14 +973,14 @@ export default function WorkspaceLayout() {
               onClick={() => runAppAction('logout', handleLogout)}
               aria-label={t.logout}
               title={t.logout}
-              className="inline-flex items-center gap-2 rounded-full border border-[#D3CCC7]/25 bg-black/5 px-3 py-1.5 text-xs font-extrabold hover:border-[#EF0606] dark:bg-white/5 disabled:opacity-60 cursor-pointer"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center gap-2 rounded-full border border-[#D3CCC7]/25 bg-black/5 p-0 text-xs font-extrabold hover:border-[#EF0606] dark:bg-white/5 disabled:opacity-60 cursor-pointer lg:h-auto lg:w-auto lg:gap-2 lg:px-3 lg:py-1.5"
             >
               {pendingAppAction === 'logout' ? (
                 <LoadingSpinner className="text-[#EF0606]" />
               ) : (
                 <LogOut className="h-3.5 w-3.5 text-[#EF0606]" />
               )}
-              <span className="hidden sm:inline">{t.logout}</span>
+              <span className="hidden lg:inline">{t.logout}</span>
             </button>
           </div>
         </header>
@@ -980,6 +1136,8 @@ export default function WorkspaceLayout() {
           readOnly={authUser.role === 'member'}
           clients={snapshot.clients}
           employees={snapshot.employees}
+          tasks={snapshot.tasks}
+          longTasks={snapshot.longTasks}
           month={month}
           t={t}
           lang={lang}
@@ -996,6 +1154,8 @@ export default function WorkspaceLayout() {
           initial={longTaskModal.data}
           clients={snapshot.clients}
           employees={snapshot.employees}
+          tasks={snapshot.tasks}
+          longTasks={snapshot.longTasks}
           month={month}
           t={t}
           lang={lang}
@@ -1011,6 +1171,7 @@ export default function WorkspaceLayout() {
       {redRecMonthlyTaskModal.open && (
         <RedRecMonthlyTaskModal
           initial={redRecMonthlyTaskModal.data}
+          readOnly={Boolean(redRecMonthlyTaskModal.data?.readOnly)}
           month={month}
           t={t}
           lang={lang}

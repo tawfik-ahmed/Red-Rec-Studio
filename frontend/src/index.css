@@ -445,6 +445,16 @@ html:not(.dark)[data-accent="red"] .team-task-description {
   color: #000000 !important;
 }
 
+html:not(.dark)[data-accent="red"] .team-task-preview-completed {
+  background-color: #EAF8F1 !important;
+  border-color: #86D3AD !important;
+}
+
+html.dark[data-accent="red"] .team-task-preview-completed {
+  background-color: rgba(16, 185, 129, 0.08) !important;
+  border-color: rgba(16, 185, 129, 0.25) !important;
+}
+
 html:not(.dark)[data-accent="red"] [class*="text-emerald-"],
 html:not(.dark)[data-accent="red"] [class*="text-green-"],
 html:not(.dark)[data-accent="red"] [class*="text-sky-"],

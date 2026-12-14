@@ -238,9 +238,16 @@ async function exportPdf({ html, defaultFilename }) {
 
 export const redrecAPI = {
   login: (credentials) => request('/auth/login', jsonOptions('POST', credentials)),
+  changeOwnPassword: (currentPassword, newPassword) =>
+    request('/auth/password', jsonOptions('PATCH', { currentPassword, newPassword })),
   logout: () => request('/auth/logout', { method: 'POST' }),
   getCurrentUser: () => request('/auth/me'),
   listUsers: () => request('/auth/users'),
+  setUserPassword: (id, newPassword) =>
+    request(
+      `/auth/users/${encodeURIComponent(id)}/password`,
+      jsonOptions('PATCH', { newPassword })
+    ),
   createEmployeeAccount: (payload, photo, month) => {
     return (async () => {
       const formData = new FormData();
@@ -337,6 +344,16 @@ export const redrecAPI = {
   getPushVapidPublicKey: () => request('/notifications/vapid-public-key'),
   getPushSubscriptions: () => request('/notifications/subscriptions'),
   getTaskNotifications: () => request('/notifications/task-history'),
+  markTaskNotificationRead: (taskId, taskType) =>
+    request(
+      '/notifications/task-history/read',
+      jsonOptions('PATCH', { taskId: Number(taskId), taskType })
+    ),
+  markAllTaskNotificationsRead: () =>
+    request(
+      '/notifications/task-history/read-all',
+      { method: 'PATCH' }
+    ),
   registerPushSubscription: (subscription) =>
     request('/notifications/subscriptions', jsonOptions('POST', subscription)),
   removePushSubscription: (endpoint) =>

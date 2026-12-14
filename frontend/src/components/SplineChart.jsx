@@ -145,7 +145,7 @@ export function SplineChart({ data = [], lang = 'ar', shapeOnly = false }) {
                 x={p.x}
                 y={h - 4}
                 textAnchor="middle"
-                className="fill-current text-[10px] opacity-60"
+                className="fill-current text-[20px] opacity-70 sm:text-[14px]"
               >
                 {p.month.slice(5)}/{p.month.slice(2, 4)}
               </text>

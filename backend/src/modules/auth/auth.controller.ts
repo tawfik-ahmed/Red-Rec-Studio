@@ -18,7 +18,9 @@ import { AuthenticatedRequest } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { Public, Roles } from "./auth.decorators";
 import {
+  ChangeOwnPasswordDto,
   LoginDto,
+  SetUserPasswordDto,
   UpdateUserActiveDto,
   UpdateUserRoleDto,
 } from "./dto/auth.dto";
@@ -70,6 +72,14 @@ export class AuthController {
     return request.user;
   }
 
+  @Patch("password")
+  changeOwnPassword(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: ChangeOwnPasswordDto,
+  ) {
+    return this.authService.changeOwnPassword(request.user, body);
+  }
+
   @Roles(UserRole.ADMIN)
   @Get("users")
   listUsers() {
@@ -104,6 +114,20 @@ export class AuthController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.authService.updateUserActive(id, body.isActive, request.user);
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Patch("users/:id/password")
+  setUserPassword(
+    @Param("id") id: string,
+    @Body() body: SetUserPasswordDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.authService.setUserPassword(
+      id,
+      body.newPassword,
+      request.user,
+    );
   }
 
   private sessionCookieOptions() {

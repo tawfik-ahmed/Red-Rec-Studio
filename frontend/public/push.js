@@ -13,6 +13,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || 'RedRec', {
       body: payload.body || '',
+      dir: 'rtl',
+      lang: 'ar',
       icon: '/assets/icon.png',
       badge: '/assets/icon.png',
       tag: payload.tag || 'redrec-notification',

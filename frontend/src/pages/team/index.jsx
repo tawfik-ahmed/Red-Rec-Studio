@@ -234,13 +234,15 @@ export default function TeamPage() {
                     </button>}
                   </div>
                   {empTasks.length + empLongTasks.length > 0 ? (
-                    <div className="h-28 space-y-1.5 overflow-y-auto overscroll-y-auto pr-1 sm:h-32">
+                    <div className="max-h-[9.125rem] space-y-1.5 overflow-y-auto overscroll-y-auto pr-1">
                       {empTasks.map((tk) => (
                         <button
                           type="button"
                           key={tk.id}
                           onClick={() => onOpenTaskModal(tk)}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-start text-xs transition hover:bg-black/[0.04] dark:hover:bg-white/[0.04] ${
+                          className={`team-task-preview flex h-8 shrink-0 w-full items-center justify-between gap-2 rounded-xl border px-3 text-start text-xs transition hover:bg-black/[0.04] dark:hover:bg-white/[0.04] ${
+                            tk.status === 'delivered' ? 'team-task-preview-completed' : ''
+                          } ${
                             tk.status === 'delivered'
                               ? 'border-[#86D3AD] bg-[#EAF8F1] dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]'
                               : tk.status === 'in_progress'
@@ -248,14 +250,14 @@ export default function TeamPage() {
                                 : 'border-[#F5D07A] bg-[#FFF8E8] dark:border-[#EF0606]/30 dark:bg-[#EF0606]/[0.08]'
                           }`}
                         >
-                          <span className="team-task-title min-w-0 truncate font-medium text-white dark:text-[var(--text-primary)]">
+                          <span className="team-task-title min-w-0 truncate font-medium dark:text-[var(--text-primary)]">
                             {tk.title}{' '}
-                            <span className="team-task-description text-white opacity-100">
+                            <span className="team-task-description opacity-75">
                               ({lang === 'ar' ? tk.client_name_ar : tk.client_name_en || '—'})
                             </span>
                           </span>
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               tk.status === 'delivered'
                                 ? 'bg-[#D9F3E6] text-[#096B3C] dark:bg-emerald-500/15 dark:text-emerald-400'
                                 : tk.status === 'in_progress'
@@ -284,7 +286,9 @@ export default function TeamPage() {
                             type="button"
                             key={`long-${task.id}`}
                             onClick={() => onOpenLongTaskModal(task)}
-                            className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-start text-xs transition hover:bg-black/[0.04] dark:hover:bg-white/[0.04] ${
+                            className={`team-task-preview flex h-8 shrink-0 w-full items-center justify-between gap-2 rounded-xl border px-3 text-start text-xs transition hover:bg-black/[0.04] dark:hover:bg-white/[0.04] ${
+                              completed >= target ? 'team-task-preview-completed' : ''
+                            } ${
                               completed >= target
                                 ? 'border-[#86D3AD] bg-[#EAF8F1] dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]'
                                 : completed > 0
@@ -292,13 +296,13 @@ export default function TeamPage() {
                                   : 'border-[#F5D07A] bg-[#FFF8E8] dark:border-[#EF0606]/30 dark:bg-[#EF0606]/[0.08]'
                             }`}
                           >
-                            <span className="team-task-title min-w-0 truncate font-medium text-white dark:text-[var(--text-primary)]">
+                            <span className="team-task-title min-w-0 truncate font-medium dark:text-[var(--text-primary)]">
                               {task.title}{' '}
-                              <span className="team-task-description text-white opacity-100">
+                              <span className="team-task-description opacity-75">
                                 ({clientName} · {completed}/{target})
                               </span>
                             </span>
-                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               completed >= target
                                 ? 'bg-[#D9F3E6] text-[#096B3C] dark:bg-emerald-500/15 dark:text-emerald-400'
                                 : completed > 0

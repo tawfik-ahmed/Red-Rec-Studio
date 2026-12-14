@@ -45,11 +45,23 @@ export class Task {
   @Column({ type: 'varchar', length: 10, default: '' })
   due_date: string;
 
+  @Column({ type: 'varchar', length: 16, default: 'weekly' })
+  task_type: 'weekly' | 'single' | 'extra';
+
+  @Column({ type: 'varchar', length: 10, default: '' })
+  start_date: string;
+
+  @Column({ type: 'varchar', length: 10, default: '' })
+  end_date: string;
+
   @Column({ type: 'text' })
   notes: string;
 
   @Column({ type: 'tinyint', unsigned: true, default: 0 })
   counted_in_package: number;
+
+  @Column({ type: 'tinyint', unsigned: true, default: 0 })
+  is_additional: number;
 
   @Column({ type: 'varchar', length: 32 })
   created_at: string;

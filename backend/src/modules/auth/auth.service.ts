@@ -8,11 +8,20 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'crypto';
+import {
+  createHmac,
+  randomBytes,
+  scrypt,
+  timingSafeEqual,
+} from 'crypto';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Employee } from '../employees/schemas/employee.schema';
 import { User, UserRole } from './schemas/user.schema';
-import { CreateUserDto, LoginDto } from './dto/auth.dto';
+import {
+  ChangeOwnPasswordDto,
+  CreateUserDto,
+  LoginDto,
+} from './dto/auth.dto';
 
 const TOKEN_LIFETIME_SECONDS = 60 * 60 * 8;
 const PASSWORD_KEY_LENGTH = 64;
@@ -143,6 +152,62 @@ export class AuthService {
       order: { createdAt: 'ASC' },
     });
     return users.map((user) => this.toPublicUser(user));
+  }
+
+  async changeOwnPassword(
+    currentUser: PublicUser,
+    input: ChangeOwnPasswordDto,
+  ): Promise<{ ok: true }> {
+    const userId = parseUserId(currentUser.id);
+    if (!userId) throw new UnauthorizedException('Authentication required.');
+    const user = await this.userRepository
+      .createQueryBuilder('user')
+      .addSelect(['user.passwordHash', 'user.passwordSalt'])
+      .where('user.id = :userId', { userId })
+      .getOne();
+    if (!user) throw new UnauthorizedException('Authentication required.');
+
+    const currentHash = await derivePassword(
+      input.currentPassword,
+      user.passwordSalt,
+    );
+    const storedHash = Buffer.from(user.passwordHash, 'hex');
+    if (
+      currentHash.length !== storedHash.length ||
+      !timingSafeEqual(currentHash, storedHash)
+    ) {
+      throw new BadRequestException('The current password is incorrect.');
+    }
+
+    await this.setPassword(user, input.newPassword);
+    await this.userRepository.save(user);
+    return { ok: true };
+  }
+
+  async setUserPassword(
+    id: string,
+    newPassword: string,
+    currentUser: PublicUser,
+  ): Promise<{ ok: true }> {
+    const numericId = parseUserId(id);
+    if (!numericId) throw new NotFoundException('User not found.');
+    if (String(numericId) === currentUser.id) {
+      throw new ForbiddenException(
+        'Use the current-password form to change your own password.',
+      );
+    }
+
+    const target = await this.userRepository.findOneBy({ id: numericId });
+    if (!target) throw new NotFoundException('User not found.');
+    if (target.role !== UserRole.MEMBER) {
+      throw new ForbiddenException(
+        'Admins and owners can only change member passwords.',
+      );
+    }
+
+    await this.setPassword(target, newPassword);
+    await this.userRepository.save(target);
+    return { ok: true };
   }
 
   async createUser(input: CreateUserDto): Promise<PublicUser> {
@@ -396,5 +461,12 @@ export class AuthService {
       'code' in error &&
       error.code === 'ER_DUP_ENTRY'
     );
+  }
+
+  private async setPassword(user: User, password: string): Promise<void> {
+    user.passwordSalt = randomBytes(16).toString('hex');
+    user.passwordHash = (
+      await derivePassword(password, user.passwordSalt)
+    ).toString('hex');
   }
 }

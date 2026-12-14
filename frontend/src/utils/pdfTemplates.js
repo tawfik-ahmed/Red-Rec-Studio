@@ -47,6 +47,8 @@ const STATEMENT_STYLES = `
   #statement .light-table tr:last-child td { border-bottom: 0; }
   #statement .tasks-table { table-layout: fixed; }
   #statement .tasks-table th, #statement .tasks-table td { padding: 6px; overflow-wrap: anywhere; }
+  #statement .task-secondary { display: block; margin-top: 2px; color: #686868; font-size: 8px; }
+  #statement .task-date-line { display: block; }
   #statement .num { direction: ltr; unicode-bidi: isolate; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #statement .empty-row { padding: 12px; color: #666 !important; text-align: center; }
   #statement .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 14px 0; }
@@ -106,7 +108,15 @@ function renderStatementHtml({
 </html>`;
 }
 
-export function buildClientStatementHtml({ client, month, brandAssets }) {
+export function buildClientStatementHtml({
+  client,
+  month,
+  brandAssets,
+  tasks = [],
+  longTasks = [],
+  additionalTasks = [],
+}) {
+  const statementTasks = tasks.length ? tasks : additionalTasks;
   const monthText = formatMonthLabel(month, 'ar');
   const clientName = client.name_ar || client.name_en || '—';
   const clientCategory = getLocalizedField(
@@ -137,10 +147,12 @@ export function buildClientStatementHtml({ client, month, brandAssets }) {
     ? packageRows
         .map((row) => {
           const target = Number(row.target || 0);
-          const done = Number(row.done || 0);
+          const done = target > 0
+            ? Math.min(target, Math.max(0, Number(row.done || 0)))
+            : 0;
           const remaining = Math.max(0, target - done);
           const percentage =
-            target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 100;
+            target > 0 ? Math.round((done / target) * 100) : 0;
           return `<tr>
             <td><strong>${row.label}</strong></td>
             <td class="num">${target}</td>
@@ -164,6 +176,61 @@ export function buildClientStatementHtml({ client, month, brandAssets }) {
         )
         .join('')
     : '<tr><td colspan="4" class="empty-row">لا توجد دفعات مسجلة خلال هذه الفترة.</td></tr>';
+
+  const taskCategories = {
+    videos: 'فيديوهات',
+    shooting: 'تصوير',
+    content: 'محتوى',
+    designs: 'تصميمات',
+    stories: 'قصص',
+    posts: 'منشورات',
+    other: 'أخرى',
+    website: 'تطوير مواقع',
+  };
+  const taskStatuses = {
+    todo: 'مطلوب',
+    in_progress: 'قيد التنفيذ',
+    review: 'مراجعة',
+    delivered: 'تم التسليم',
+  };
+  const taskPriorities = {
+    low: 'منخفضة',
+    medium: 'متوسطة',
+    high: 'عالية',
+  };
+  const extraUnitCount =
+    statementTasks.filter(isAdditionalTask).length +
+    longTasks.reduce(
+      (total, task) => total + Math.max(0, Number(task.extra_count || 0)),
+      0,
+    );
+  const taskRowsHtml = [
+    ...statementTasks.map((task) => {
+      const additional = isAdditionalTask(task);
+      return `<tr>
+        <td><strong>${escapeHtml(task.title)}</strong><span class="task-secondary">${taskTypeLabel(task)}</span></td>
+        <td>${escapeHtml(taskCategories[task.category] || task.category || '—')}<span class="task-secondary">${escapeHtml(task.employee_name_ar || task.employee_name_en || '—')}</span></td>
+        <td>${formatTaskPeriod(task)}</td>
+        <td>${additional ? 'خارج الباقة · 1' : 'ضمن الباقة · 1'}</td>
+        <td>${escapeHtml(taskStatuses[task.status] || task.status || '—')}<span class="task-secondary">الأولوية: ${escapeHtml(taskPriorities[task.priority] || task.priority || '—')}</span></td>
+        <td>${escapeHtml(formatTaskNote(task.notes))}</td>
+      </tr>`;
+    }),
+    ...longTasks.map((task) => {
+      const target = Math.max(0, Number(task.target_count || 0));
+      const extraCount = Math.max(0, Number(task.extra_count || 0));
+      const includedCount = Math.max(0, target - extraCount);
+      const completed = Math.max(0, Number(task.completed_count || 0));
+      return `<tr>
+        <td><strong>${escapeHtml(task.title)}</strong><span class="task-secondary">مهمة شهرية</span></td>
+        <td>${escapeHtml(taskCategories[task.category] || task.category || '—')}<span class="task-secondary">${escapeHtml(task.employee_name_ar || task.employee_name_en || '—')}</span></td>
+        <td>${escapeHtml(monthText)}</td>
+        <td>ضمن الباقة: ${includedCount}<span class="task-secondary">خارج الباقة: ${extraCount}</span></td>
+        <td>${completed} / ${target} · ${escapeHtml(longTaskStatus(task))}</td>
+        <td>${escapeHtml(formatTaskNote(task.notes))}</td>
+      </tr>`;
+    }),
+  ].join('') || '<tr><td colspan="6" class="empty-row">لا توجد مهام مسجلة خلال هذه الفترة.</td></tr>';
 
   const metaHtml = `
     <div><span class="meta-label">مقدم إلى</span><span class="meta-value">${escapeHtml(clientName)}</span></div>
@@ -211,6 +278,19 @@ export function buildClientStatementHtml({ client, month, brandAssets }) {
       <thead><tr><th>الخدمة</th><th class="num">المطلوب</th><th class="num">تم التنفيذ</th><th class="num">المتبقي</th><th class="num">الإنجاز</th></tr></thead>
       <tbody>${packageRowsHtml}</tbody>
     </table>
+    <h2>سجل المهام خلال الشهر · وحدات خارج الباقة: ${extraUnitCount}</h2>
+    <table class="tasks-table light-table">
+      <colgroup>
+        <col style="width: 21%" />
+        <col style="width: 18%" />
+        <col style="width: 14%" />
+        <col style="width: 15%" />
+        <col style="width: 16%" />
+        <col style="width: 16%" />
+      </colgroup>
+      <thead><tr><th>المهمة / النوع</th><th>الخدمة / المسؤول</th><th>الفترة</th><th>الاحتساب</th><th>الحالة / الأولوية</th><th>ملاحظات</th></tr></thead>
+      <tbody>${taskRowsHtml}</tbody>
+    </table>
     <h2>سجل الدفعات</h2>
     <table class="light-table">
       <thead><tr><th>التاريخ</th><th>طريقة الدفع</th><th>ملاحظات</th><th class="num">المبلغ</th></tr></thead>
@@ -252,6 +332,55 @@ function formatArabicDate(value) {
     month: 'long',
     year: 'numeric',
   }).format(date);
+}
+
+function isAdditionalTask(task) {
+  return Number(task.is_additional || 0) === 1 || task.task_type === 'extra';
+}
+
+function taskTypeLabel(task) {
+  if (isAdditionalTask(task)) return 'إضافية خارج الباقة';
+  return task.task_type === 'weekly' ? 'أسبوعية' : 'مفردة';
+}
+
+function formatTaskPeriod(task) {
+  if (task.start_date && task.end_date) {
+    return `<span class="task-date-line">${formatArabicDate(task.start_date)}</span><span class="task-date-line">${formatArabicDate(task.end_date)}</span>`;
+  }
+  return `<span class="task-date-line">${formatArabicDate(task.due_date || task.end_date || task.start_date)}</span>`;
+}
+
+function formatTaskNote(note) {
+  const text = String(note || '').trim();
+  const overflowNote = text.match(
+    /^This exceeds the client package:\s*(\d+)\s+of\s+(\d+)\s+(.+?)\s+will be added as extra because the package includes\s+(\d+)\.?$/i,
+  );
+  if (!overflowNote) return text || '—';
+
+  const categoryLabels = {
+    videos: 'فيديوهات',
+    video: 'فيديوهات',
+    shooting: 'جلسات تصوير',
+    content: 'محتوى وأفكار',
+    designs: 'تصميمات',
+    stories: 'قصص',
+    posts: 'منشورات',
+    other: 'أعمال أخرى',
+    website: 'تطوير مواقع',
+    'website development': 'تطوير مواقع',
+  };
+  const category =
+    categoryLabels[overflowNote[3].trim().toLowerCase()] ||
+    overflowNote[3].trim();
+
+  return `سيتم إضافة ${overflowNote[1]} من أصل ${overflowNote[2]} ${category} كعمل إضافي، لأن الباقة تتضمن ${overflowNote[4]}.`;
+}
+
+function longTaskStatus(task) {
+  const completed = Number(task.completed_count || 0);
+  const target = Number(task.target_count || 0);
+  if (completed >= target) return 'مكتملة';
+  return completed > 0 ? 'قيد التنفيذ' : 'لم تبدأ';
 }
 
 export function buildEmployeeSalaryStatementHtml({
@@ -323,41 +452,62 @@ export function buildEmployeeSalaryStatementHtml({
     review: 'قيد المراجعة',
     delivered: 'مكتملة',
   };
+  const taskPriorities = {
+    low: 'منخفضة',
+    medium: 'متوسطة',
+    high: 'عالية',
+  };
+  const extraUnitCount =
+    tasks.filter(isAdditionalTask).length +
+    longTasks.reduce(
+      (total, task) => total + Math.max(0, Number(task.extra_count || 0)),
+      0,
+    );
   const taskRows = [
-    ...tasks.map((task) => ({
-      type: 'يومية',
-      title: task.title,
-      client: task.client_name_ar || task.client_name_en || '—',
-      category: taskCategories[task.category] || task.category || '—',
-      progress: taskStatusLabels[task.status] || task.status || '—',
-    })),
+    ...tasks.map((task) => {
+      const additional = isAdditionalTask(task);
+      return {
+        type: taskTypeLabel(task),
+        title: task.title,
+        client: task.client_name_ar || task.client_name_en || '—',
+        category: taskCategories[task.category] || task.category || '—',
+        period: formatTaskPeriod(task),
+        allocation: additional ? 'خارج الباقة · 1' : 'ضمن الباقة · 1',
+        progress: taskStatusLabels[task.status] || task.status || '—',
+        priority: taskPriorities[task.priority] || task.priority || '—',
+        notes: formatTaskNote(task.notes),
+      };
+    }),
     ...longTasks.map((task) => {
       const completed = Number(task.completed_count || 0);
       const target = Number(task.target_count || 0);
-      const status = completed >= target
-        ? 'مكتملة'
-        : completed > 0
-          ? 'قيد التنفيذ'
-          : 'لم تبدأ';
+      const extraCount = Math.max(0, Number(task.extra_count || 0));
+      const includedCount = Math.max(0, target - extraCount);
       return {
         type: 'شهرية',
         title: task.title,
         client: task.client_name_ar || task.client_name_en || '—',
         category: taskCategories[task.category] || task.category || '—',
-        progress: `${completed} / ${target} · ${status}`,
+        period: escapeHtml(monthText),
+        allocation: `ضمن الباقة: ${includedCount}`,
+        extraCount,
+        progress: `${completed} / ${target} · ${longTaskStatus(task)}`,
+        priority: '—',
+        notes: formatTaskNote(task.notes),
       };
     }),
   ];
   const taskRowsHtml = taskRows.length
     ? taskRows.map((task) => `
         <tr>
-          <td>${escapeHtml(task.type)}</td>
-          <td>${escapeHtml(task.title)}</td>
-          <td>${escapeHtml(task.client)}</td>
-          <td>${escapeHtml(task.category)}</td>
-          <td>${escapeHtml(task.progress)}</td>
+          <td><strong>${escapeHtml(task.title)}</strong><span class="task-secondary">${escapeHtml(task.type)}</span></td>
+          <td><strong>${escapeHtml(task.client)}</strong><span class="task-secondary">${escapeHtml(task.category)}</span></td>
+          <td>${task.period}</td>
+          <td>${escapeHtml(task.allocation)}${task.extraCount === undefined ? '' : `<span class="task-secondary">خارج الباقة: ${task.extraCount}</span>`}</td>
+          <td>${escapeHtml(task.progress)}<span class="task-secondary">الأولوية: ${escapeHtml(task.priority)}</span></td>
+          <td>${escapeHtml(task.notes)}</td>
         </tr>`).join('')
-    : '<tr><td colspan="5" class="empty-row">لا توجد مهام مسندة لهذا الموظف خلال هذا الشهر.</td></tr>';
+    : '<tr><td colspan="6" class="empty-row">لا توجد مهام مسندة لهذا الموظف خلال هذا الشهر.</td></tr>';
   const contentHtml = `
     <section class="client">
       <div>
@@ -399,16 +549,17 @@ export function buildEmployeeSalaryStatementHtml({
       <thead><tr><th>تاريخ الدفعة</th><th>ملاحظات</th><th class="num">المبلغ</th></tr></thead>
       <tbody>${installmentRows}</tbody>
     </table>
-    <h2>المهام المسندة خلال الشهر</h2>
+    <h2>المهام المسندة خلال الشهر · وحدات خارج الباقة: ${extraUnitCount}</h2>
     <table class="light-table tasks-table">
       <colgroup>
-        <col style="width: 10%" />
-        <col style="width: 28%" />
-        <col style="width: 20%" />
-        <col style="width: 18%" />
-        <col style="width: 24%" />
+        <col style="width: 21%" />
+        <col style="width: 19%" />
+        <col style="width: 13%" />
+        <col style="width: 15%" />
+        <col style="width: 16%" />
+        <col style="width: 16%" />
       </colgroup>
-      <thead><tr><th>النوع</th><th>المهمة</th><th>العميل</th><th>التصنيف</th><th>الحالة / الإنجاز</th></tr></thead>
+      <thead><tr><th>المهمة / النوع</th><th>العميل / الخدمة</th><th>الفترة</th><th>الاحتساب</th><th>الحالة / الأولوية</th><th>ملاحظات</th></tr></thead>
       <tbody>${taskRowsHtml}</tbody>
     </table>
     ${employee.month_notes ? `

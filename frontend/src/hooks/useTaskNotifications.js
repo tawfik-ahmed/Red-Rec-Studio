@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { io } from 'socket.io-client';
+import { queryKeys } from './useAppQueries';
+
+function notificationKey(notification) {
+  return `${notification.taskType || 'weekly'}:${notification.taskId}`;
+}
 
 export function useTaskNotifications(authUser) {
+  const queryClient = useQueryClient();
   const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const unreadCount = notifications.filter(
+    (notification) => !notification.read
+  ).length;
 
   useEffect(() => {
     if (!authUser) {
       setNotifications([]);
-      setUnreadCount(0);
       return undefined;
     }
 
@@ -21,19 +29,21 @@ export function useTaskNotifications(authUser) {
             ...current,
             ...history.map((notification) => ({
               ...notification,
-              read: true
+              read: Boolean(notification.read)
             }))
           ];
           return merged.filter(
             (notification, index) =>
-              merged.findIndex(
-                (item) => item.taskId === notification.taskId
+              merged.findIndex((item) =>
+                notificationKey(item) === notificationKey(notification)
               ) === index
           );
         });
       })
-      .catch(() => {
-        if (active) setNotifications([]);
+      .catch((error) => {
+        if (active) {
+          console.error('Unable to load task notification history:', error);
+        }
       });
 
     const socket = io('/task-notifications', {
@@ -44,6 +54,13 @@ export function useTaskNotifications(authUser) {
 
     const handleTaskAssigned = (payload) => {
       if (!payload?.taskId) return;
+      if (payload.month) {
+        queryClient
+          .invalidateQueries({ queryKey: queryKeys.snapshot(payload.month) })
+          .catch((error) =>
+            console.error('Unable to refresh tasks after assignment:', error)
+          );
+      }
       setNotifications((current) => [
         {
           ...payload,
@@ -51,10 +68,9 @@ export function useTaskNotifications(authUser) {
           read: false
         },
         ...current.filter(
-          (notification) => notification.taskId !== payload.taskId
+          (notification) => notificationKey(notification) !== notificationKey(payload)
         )
       ]);
-      setUnreadCount((count) => count + 1);
     };
 
     socket.on('task-assigned', handleTaskAssigned);
@@ -67,27 +83,25 @@ export function useTaskNotifications(authUser) {
     };
   }, [authUser?.id]);
 
-  const markAllRead = useCallback(() => {
+  const markAllRead = useCallback(async () => {
+    await window.redrecAPI.markAllTaskNotificationsRead();
     setNotifications((current) =>
       current.map((notification) => ({ ...notification, read: true }))
     );
-    setUnreadCount(0);
   }, []);
 
-  const markNotificationRead = useCallback((taskId) => {
-    setNotifications((current) => {
-      const target = current.find(
-        (notification) => Number(notification.taskId) === Number(taskId)
-      );
-      if (target && !target.read) {
-        setUnreadCount((count) => Math.max(0, count - 1));
-      }
-      return current.map((notification) =>
-        Number(notification.taskId) === Number(taskId)
-          ? { ...notification, read: true }
-          : notification
-      );
-    });
+  const markNotificationRead = useCallback(async (notification) => {
+    await window.redrecAPI.markTaskNotificationRead(
+      notification.taskId,
+      notification.taskType || 'weekly'
+    );
+    setNotifications((current) =>
+      current.map((item) =>
+        notificationKey(item) === notificationKey(notification)
+          ? { ...item, read: true }
+          : item
+      )
+    );
   }, []);
 
   return {

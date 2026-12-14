@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Task } from './schemas/task.schema';
@@ -36,6 +41,17 @@ export class TasksService {
 
   async saveTask(payload: SaveTaskDto) {
     const month = payload.month || getCurrentMonthKey();
+    const taskType =
+      payload.task_type ||
+      (payload.is_additional ? 'extra' : 'weekly');
+    const isAdditional = taskType === 'extra';
+    if (
+      payload.task_type &&
+      payload.is_additional !== undefined &&
+      Boolean(payload.is_additional) !== isAdditional
+    ) {
+      throw new BadRequestException('Task type and additional flag do not match.');
+    }
     const taskData: Pick<
       Task,
       | 'title'
@@ -45,8 +61,12 @@ export class TasksService {
       | 'month'
       | 'status'
       | 'priority'
+      | 'task_type'
+      | 'start_date'
+      | 'end_date'
       | 'due_date'
       | 'notes'
+      | 'is_additional'
     > = {
       title: payload.title,
       client_id: payload.client_id ? Number(payload.client_id) : null,
@@ -55,9 +75,42 @@ export class TasksService {
       month,
       status: payload.status || 'todo',
       priority: payload.priority || 'medium',
-      due_date: payload.due_date || '',
+      task_type: taskType,
+      start_date: taskType === 'weekly' ? payload.start_date || '' : '',
+      end_date: taskType === 'weekly' ? payload.end_date || '' : '',
+      due_date:
+        taskType === 'weekly' ? payload.end_date || '' : payload.due_date || '',
       notes: payload.notes || '',
+      is_additional: Number(isAdditional),
     };
+    if (taskType === 'single' && !taskData.client_id) {
+      throw new BadRequestException(
+        'A single task must be assigned to a client so it counts toward the monthly plan.',
+      );
+    }
+    if (!payload.id && !taskData.employee_id) {
+      throw new BadRequestException('A task must be assigned to a team member.');
+    }
+    if (taskType === 'weekly') {
+      if (
+        !this.isDueDateInMonth(taskData.start_date, month) ||
+        !this.isDueDateInMonth(taskData.end_date, month) ||
+        taskData.start_date > taskData.end_date
+      ) {
+        throw new BadRequestException(
+          'A weekly task must have valid start and end dates within its selected month.',
+        );
+      }
+    } else if (!this.isDueDateInMonth(taskData.due_date, month)) {
+      throw new BadRequestException(
+        'A single or additional task must have a valid date within its selected month.',
+      );
+    }
+    if (taskData.is_additional && !taskData.client_id) {
+      throw new BadRequestException(
+        'An additional task must include a client.',
+      );
+    }
 
     const saved = await this.dataSource.transaction(async (manager) => {
       const taskRepository = manager.getRepository(Task);
@@ -82,7 +135,11 @@ export class TasksService {
           }),
         );
         id = task.id;
-        if (taskData.status === 'delivered' && taskData.client_id) {
+        if (
+          taskData.status === 'delivered' &&
+          taskData.client_id &&
+          !taskData.is_additional
+        ) {
           const field = CATEGORY_TO_PROGRESS_FIELD[taskData.category || ''];
           if (field) {
             await this.clientsService.ensureClientMonth(
@@ -113,6 +170,8 @@ export class TasksService {
           id: saved.id,
           title: taskData.title || '',
           month,
+          taskType: taskData.task_type,
+          isDone: taskData.status === 'delivered',
         });
       } catch (error) {
         this.logger.warn(
@@ -125,13 +184,30 @@ export class TasksService {
     return { id: saved.id };
   }
 
+  private isDueDateInMonth(value: string, month: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.slice(0, 7) !== month) {
+      return false;
+    }
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value;
+  }
+
   private async syncPackageCount(
     taskId: number,
     oldTask: Pick<
       Task,
-      'client_id' | 'category' | 'month' | 'status' | 'counted_in_package'
+      | 'client_id'
+      | 'category'
+      | 'month'
+      | 'status'
+      | 'counted_in_package'
+      | 'is_additional'
     >,
-    newTask: Pick<Task, 'client_id' | 'category' | 'month' | 'status'>,
+    newTask: Pick<
+      Task,
+      'client_id' | 'category' | 'month' | 'status' | 'is_additional'
+    >,
     manager: EntityManager,
   ): Promise<void> {
     const taskRepository = manager.getRepository(Task);
@@ -142,7 +218,8 @@ export class TasksService {
     const assignmentChanged =
       Number(oldTask.client_id) !== Number(newTask.client_id) ||
       oldField !== newField ||
-      oldTask.month !== newTask.month;
+      oldTask.month !== newTask.month ||
+      Boolean(oldTask.is_additional) !== Boolean(newTask.is_additional);
 
     if (wasCounted && (!isNowDelivered || assignmentChanged)) {
       if (oldTask.client_id && oldField) {
@@ -157,28 +234,34 @@ export class TasksService {
         { id: taskId },
         { counted_in_package: 0 },
       );
-    } else if (wasCounted || !isNowDelivered) {
+    }
+
+    if (
+      !isNowDelivered ||
+      !newTask.client_id ||
+      !newField ||
+      newTask.is_additional ||
+      (wasCounted && !assignmentChanged)
+    ) {
       return;
     }
 
-    if (isNowDelivered && newTask.client_id && newField) {
-      await this.clientsService.ensureClientMonth(
-        newTask.client_id,
-        newTask.month,
-        manager,
-      );
-      await this.clientsService.incrementProgressField(
-        newTask.client_id,
-        newTask.month,
-        newField,
-        1,
-        manager,
-      );
-      await taskRepository.update(
-        { id: taskId },
-        { counted_in_package: 1 },
-      );
-    }
+    await this.clientsService.ensureClientMonth(
+      newTask.client_id,
+      newTask.month,
+      manager,
+    );
+    await this.clientsService.incrementProgressField(
+      newTask.client_id,
+      newTask.month,
+      newField,
+      1,
+      manager,
+    );
+    await taskRepository.update(
+      { id: taskId },
+      { counted_in_package: 1 },
+    );
   }
 
   async deleteTask(taskId: number): Promise<void> {

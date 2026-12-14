@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
@@ -12,6 +13,7 @@ import { LongTask } from './schemas/long-task.schema';
 import { ClientsService } from '../clients/clients.service';
 import { SaveLongTaskDto } from './dto/long-task.dto';
 import { CATEGORY_TO_PROGRESS_FIELD } from './task.constants';
+import { NotificationsService } from '../notifications/notifications.service';
 
 type LongTaskData = Pick<
   LongTask,
@@ -20,16 +22,21 @@ type LongTaskData = Pick<
   | 'employee_id'
   | 'category'
   | 'month'
+  | 'target_count'
   | 'completed_count'
+  | 'extra_count'
 >;
 
 @Injectable()
 export class LongTasksService implements OnModuleInit {
+  private readonly logger = new Logger(LongTasksService.name);
+
   constructor(
     @InjectRepository(LongTask)
     private readonly longTaskRepository: Repository<LongTask>,
     private readonly dataSource: DataSource,
     private readonly clientsService: ClientsService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -73,7 +80,12 @@ export class LongTasksService implements OnModuleInit {
   }
 
   async save(payload: SaveLongTaskDto) {
-    this.validateProgress(payload.target_count, payload.completed_count);
+    const extraCount = payload.extra_count || 0;
+    this.validateProgress(
+      payload.target_count,
+      payload.completed_count,
+      extraCount,
+    );
 
     const data: LongTaskData = {
       title: payload.title.trim(),
@@ -81,21 +93,23 @@ export class LongTasksService implements OnModuleInit {
       employee_id: payload.employee_id,
       category: payload.category,
       month: payload.month,
+      target_count: payload.target_count,
       completed_count: payload.completed_count,
+      extra_count: extraCount,
     };
     const entityData: Partial<LongTask> = {
       ...data,
-      target_count: payload.target_count,
       notes: payload.notes?.trim() || '',
     };
 
-    return this.dataSource.transaction(async (manager) => {
+    const saved = await this.dataSource.transaction(async (manager) => {
       await this.ensureAssignmentsExist(
         payload.client_id,
         payload.employee_id,
         manager,
       );
       const repository = manager.getRepository(LongTask);
+      let assignmentChanged = false;
 
       if (payload.id) {
         const existing = await repository.findOneBy({
@@ -106,7 +120,11 @@ export class LongTasksService implements OnModuleInit {
         await repository.update({ id: payload.id }, entityData);
         await this.syncClientProgress(existing, data, manager);
         await this.updateSyncedCount(payload.id, data, manager);
-        return { id: payload.id };
+        assignmentChanged =
+          existing.employee_id !== data.employee_id ||
+          existing.client_id !== data.client_id ||
+          existing.month !== data.month;
+        return { id: payload.id, assignmentChanged };
       }
 
       const longTask = await repository.save(
@@ -118,8 +136,26 @@ export class LongTasksService implements OnModuleInit {
       );
       await this.syncClientProgress(null, data, manager);
       await this.updateSyncedCount(longTask.id, data, manager);
-      return { id: longTask.id };
+      return { id: longTask.id, assignmentChanged: true };
     });
+    if (!payload.id || saved.assignmentChanged) {
+      try {
+        await this.notificationsService.sendTaskAssigned(data.employee_id, {
+          id: saved.id,
+          title: data.title,
+          month: data.month,
+          taskType: 'monthly',
+          isDone: data.completed_count >= payload.target_count,
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Monthly task was saved but notification failed: ${
+            error instanceof Error ? error.message : 'unknown error'
+          }`,
+        );
+      }
+    }
+    return { id: saved.id };
   }
 
   async delete(id: number): Promise<void> {
@@ -138,7 +174,9 @@ export class LongTasksService implements OnModuleInit {
       | 'client_id'
       | 'category'
       | 'month'
+      | 'target_count'
       | 'completed_count'
+      | 'extra_count'
       | 'progress_synced_count'
     > | null,
     newTask: LongTaskData | null,
@@ -157,6 +195,16 @@ export class LongTasksService implements OnModuleInit {
       oldTask.month === newTask.month &&
       oldField === newField;
     const oldSyncedCount = Number(oldTask?.progress_synced_count || 0);
+    const newIncludedCompleted = newTask
+      ? Math.min(
+          Number(newTask.completed_count || 0),
+          Math.max(
+            0,
+            Number(newTask.target_count || 0) -
+              Number(newTask.extra_count || 0),
+          ),
+        )
+      : 0;
 
     if (oldTask && oldField && !sameAssignment && oldSyncedCount > 0) {
       await this.applyClientProgress(
@@ -170,8 +218,8 @@ export class LongTasksService implements OnModuleInit {
 
     if (newTask && newField) {
       const amount = sameAssignment
-        ? newTask.completed_count - oldSyncedCount
-        : newTask.completed_count;
+        ? newIncludedCompleted - oldSyncedCount
+        : newIncludedCompleted;
       if (amount !== 0) {
         await this.applyClientProgress(
           newTask.client_id,
@@ -186,13 +234,27 @@ export class LongTasksService implements OnModuleInit {
 
   private updateSyncedCount(
     id: number,
-    task: Pick<LongTask, 'category' | 'completed_count'>,
+    task: Pick<
+      LongTask,
+      'category' | 'completed_count' | 'target_count' | 'extra_count'
+    >,
     manager: EntityManager,
   ) {
     const progressField = CATEGORY_TO_PROGRESS_FIELD[task.category];
     return manager.getRepository(LongTask).update(
       { id },
-      { progress_synced_count: progressField ? task.completed_count : 0 },
+      {
+        progress_synced_count: progressField
+          ? Math.min(
+              Number(task.completed_count || 0),
+              Math.max(
+                0,
+                Number(task.target_count || 0) -
+                  Number(task.extra_count || 0),
+              ),
+            )
+          : 0,
+      },
     );
   }
 
@@ -213,10 +275,19 @@ export class LongTasksService implements OnModuleInit {
     );
   }
 
-  private validateProgress(targetCount: number, completedCount: number): void {
+  private validateProgress(
+    targetCount: number,
+    completedCount: number,
+    extraCount: number,
+  ): void {
     if (completedCount > targetCount) {
       throw new BadRequestException(
         'Completed count cannot exceed the monthly target.',
+      );
+    }
+    if (extraCount > targetCount) {
+      throw new BadRequestException(
+        'Extra count cannot exceed the monthly target.',
       );
     }
   }

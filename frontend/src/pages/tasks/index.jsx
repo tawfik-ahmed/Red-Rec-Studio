@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import {
   Plus,
   LayoutGrid,
@@ -40,6 +40,8 @@ const CATEGORY_ICON = {
 
 export default function TasksPage() {
   const { tasks: pageProps } = useOutletContext();
+  const location = useLocation();
+  const navigate = useNavigate();
   const {
     snapshot,
     t,
@@ -56,12 +58,25 @@ export default function TasksPage() {
     isAdmin
   } = pageProps;
   const [viewMode, setViewMode] = useState('kanban');
-  const [taskType, setTaskType] = useState('daily');
+  const initialType = new URLSearchParams(location.search).get('type');
+  const [taskType, setTaskType] = useState(
+    initialType === 'monthly'
+      ? 'long'
+      : initialType === 'redrec'
+        ? 'redrec'
+        : 'daily'
+  );
   const [deleteRequest, setDeleteRequest] = useState(null);
   const [clientFilter, setClientFilter] = useState('all');
   const [empFilter, setEmpFilter] = useState('all');
   const [catFilter, setCatFilter] = useState('all');
   const { pendingKey, error, run } = useApiAction();
+
+  React.useEffect(() => {
+    const type = new URLSearchParams(location.search).get('type');
+    if (type === 'monthly') setTaskType('long');
+    else if (type === 'redrec') setTaskType('redrec');
+  }, [location.search]);
 
   const {
     tasks = [],
@@ -70,6 +85,54 @@ export default function TasksPage() {
     clients = [],
     employees = []
   } = snapshot;
+
+  React.useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const taskId = params.get('task');
+    const type = params.get('type');
+    if (!taskId || (type !== 'monthly' && type !== 'redrec')) return;
+    const requestedMonth = params.get('month');
+    if (
+      requestedMonth &&
+      (String(month) !== requestedMonth ||
+        String(snapshot.month) !== requestedMonth)
+    ) {
+      return;
+    }
+
+    if (type === 'monthly') {
+      const task = longTasks.find((item) => Number(item.id) === Number(taskId));
+      if (!task) return;
+      onOpenLongTaskModal(task);
+    } else {
+      const goal = redRecMonthlyTasks.find(
+        (item) => Number(item.id) === Number(taskId)
+      );
+      if (!goal) return;
+      onOpenRedRecMonthlyTaskModal({
+        ...goal,
+        title: t[goal.category] || goal.title,
+        readOnly: true
+      });
+    }
+
+    params.delete('task');
+    const query = params.toString();
+    navigate(`${location.pathname}${query ? `?${query}` : ''}`, {
+      replace: true
+    });
+  }, [
+    location.pathname,
+    location.search,
+    longTasks,
+    month,
+    navigate,
+    onOpenLongTaskModal,
+    onOpenRedRecMonthlyTaskModal,
+    redRecMonthlyTasks,
+    snapshot.month,
+    t
+  ]);
 
   const q = searchQuery.trim().toLowerCase();
   const filtered = tasks.filter((tk) => {
@@ -124,7 +187,7 @@ export default function TasksPage() {
   );
 
   const selectCls =
-    'rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-3 py-2 text-xs font-semibold outline-none focus:border-[#EF0606] dark:bg-white/5';
+    'w-full min-w-0 rounded-xl border border-[#D3CCC7]/25 bg-black/5 px-1 py-2 text-[10px] font-semibold outline-none focus:border-[#EF0606] dark:bg-white/5 sm:px-3 sm:text-xs lg:w-auto';
   const statusKey = (taskId) => `status-${taskId}`;
   const deleteKey = (taskId) => `delete-${taskId}`;
   const updateStatus = (task, status) =>
@@ -196,30 +259,25 @@ export default function TasksPage() {
             {t.addLongTask}
           </button>
         )}
-        {isAdmin && taskType === 'redrec' && (
-          <button
-            type="button"
-            onClick={() => onOpenRedRecMonthlyTaskModal(null)}
-            className="inline-flex items-center gap-2 rounded-full bg-[#EF0606] px-4 py-2 text-xs font-extrabold text-white"
-          >
-            <Plus className="h-4 w-4" />
-            {t.addRedRecMonthlyTask}
-          </button>
-        )}
       </div>
 
       {taskType === 'redrec' ? (
-        <section className="bento-card h-[70vh] min-h-[24rem] max-h-[42rem] space-y-3 overflow-y-auto overscroll-contain p-4">
+        <section className="bento-card space-y-3 p-4">
           {filteredRedRecMonthlyTasks.length === 0 ? (
             <p className="py-8 text-center text-sm opacity-60">{t.noRedRecMonthlyTasks}</p>
           ) : filteredRedRecMonthlyTasks.map((task) => {
             const percentage = Number(task.progress_percent || 0);
+            const target = Number(task.target_count || 0);
+            const completed = Number(task.completed_count || 0);
+            const assigned = Number(task.assigned_count || 0);
             const deleteGoalKey = `redrec-task-delete-${task.id}`;
             return (
               <article key={task.id} className="rounded-2xl border border-[#D3CCC7]/15 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="text-sm font-black">{task.title}</h2>
+                    <h2 className="text-sm font-black">
+                      {t[task.category] || task.title}
+                    </h2>
                     <p className="mt-1 text-xs opacity-65">
                       {t[task.category] || task.category} · {task.month || month}
                     </p>
@@ -229,33 +287,23 @@ export default function TasksPage() {
                       </p>
                     )}
                   </div>
-                  {isAdmin && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onOpenRedRecMonthlyTaskModal(task)}
-                        aria-label={t.editRedRecMonthlyTask}
-                        className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10"
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pendingKey !== null}
-                        onClick={() => setDeleteRequest({ id: task.id, type: 'redrec' })}
-                        aria-label={t.delete}
-                        className="rounded-lg p-2 text-[#EF0606] hover:bg-[#EF0606]/10 disabled:opacity-50"
-                      >
-                        {pendingKey === deleteGoalKey ? <LoadingSpinner /> : <Trash2 className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  )}
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs font-bold">
                     {task.progress_mode === 'percentage'
                       ? `${t.percentageProgress}: ${percentage}%`
-                      : `${t.goalProgress}: ${Number(task.completed_count || 0)} / ${Number(task.target_count || 0)}`}
+                      : `${t.goalProgress}: ${completed} / ${target}`}
+                    <p className="mt-1 text-[11px] font-normal opacity-55">
+                      {t.completedTasks}: {completed} / {target}
+                    </p>
+                    <p className="mt-1 text-[11px] font-normal opacity-55">
+                      {t.assignedTaskUnits}: {assigned} / {target}
+                    </p>
+                    {assigned > target && (
+                      <p className="mt-1 text-[11px] font-bold text-amber-500">
+                        {t.overAllocatedUnits}: {assigned - target}
+                      </p>
+                    )}
                     <p className="mt-1 text-[11px] font-normal opacity-55">
                       {t.linkedTaskCount}: {Number(task.linked_task_count || 0)}
                     </p>
@@ -281,7 +329,7 @@ export default function TasksPage() {
           {error && <p role="alert" className="text-xs text-[#EF0606]">{error}</p>}
         </section>
       ) : taskType === 'long' ? (
-        <section className="bento-card h-[70vh] min-h-[24rem] max-h-[42rem] space-y-3 overflow-y-auto overscroll-contain p-4">
+        <section className="bento-card space-y-3 p-4">
           {filteredLongTasks.length === 0 ? (
             <p className="py-8 text-center text-sm opacity-60">{t.noLongTasks}</p>
           ) : filteredLongTasks.map((task) => {
@@ -366,9 +414,9 @@ export default function TasksPage() {
       ) : (
       <>
       {/* Top Filters & Actions */}
-      <div className="bento-card flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select value={clientFilter} onChange={(e) => setClientFilter(e.target.value)} className={selectCls}>
+      <div dir="ltr" className="bento-card flex flex-col gap-3 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
+        <div className="grid w-full grid-cols-[1fr_0.9fr_1.2fr] gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
+          <select dir={lang === 'ar' ? 'rtl' : 'ltr'} value={clientFilter} onChange={(e) => setClientFilter(e.target.value)} className={selectCls}>
             <option value="all" className="bg-black text-white">{t.allClients}</option>
             {clients.map((c) => (
               <option key={c.id} value={String(c.id)} className="bg-black text-white">
@@ -377,7 +425,7 @@ export default function TasksPage() {
             ))}
           </select>
 
-          <select value={empFilter} onChange={(e) => setEmpFilter(e.target.value)} className={selectCls}>
+          <select dir={lang === 'ar' ? 'rtl' : 'ltr'} value={empFilter} onChange={(e) => setEmpFilter(e.target.value)} className={selectCls}>
             <option value="all" className="bg-black text-white">{t.allEmployees}</option>
             {employees.map((emp) => (
               <option key={emp.id} value={String(emp.id)} className="bg-black text-white">
@@ -386,7 +434,7 @@ export default function TasksPage() {
             ))}
           </select>
 
-          <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className={selectCls}>
+          <select dir={lang === 'ar' ? 'rtl' : 'ltr'} value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className={selectCls}>
             <option value="all" className="bg-black text-white">{t.allCategories}</option>
             {Object.keys(CATEGORY_ICON).map((cat) => (
               <option key={cat} value={cat} className="bg-black text-white">
@@ -396,7 +444,7 @@ export default function TasksPage() {
           </select>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:gap-2.5">
           <div className="inline-flex rounded-full border border-[#D3CCC7]/20 p-0.5">
             <button
               onClick={() => setViewMode('kanban')}
@@ -405,7 +453,7 @@ export default function TasksPage() {
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              <span>{t.kanbanView}</span>
+              <span dir={lang === 'ar' ? 'rtl' : 'ltr'}>{t.kanbanView}</span>
             </button>
             <button
               onClick={() => setViewMode('list')}
@@ -414,17 +462,40 @@ export default function TasksPage() {
               }`}
             >
               <List className="h-3.5 w-3.5" />
-              <span>{t.listView}</span>
+              <span dir={lang === 'ar' ? 'rtl' : 'ltr'}>{t.listView}</span>
             </button>
           </div>
 
-          {isAdmin && <button
-            onClick={() => onOpenTaskModal(null)}
-            className="inline-flex items-center gap-2 rounded-full bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white shadow-[0_10px_25px_-6px_rgba(239,6,6,0.6)] transition hover:scale-[1.02] cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>{t.addTask}</span>
-          </button>}
+          {isAdmin && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenTaskModal(null)}
+                className="inline-flex items-center gap-2 rounded-full bg-[#EF0606] px-4 py-2 text-xs font-extrabold text-white shadow-[0_10px_25px_-6px_rgba(239,6,6,0.6)] transition hover:scale-[1.02] cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span dir={lang === 'ar' ? 'rtl' : 'ltr'}>{t.addWeeklyTask}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenTaskModal({ task_type: 'single' })}
+                className="inline-flex items-center gap-2 rounded-full border border-[#EF0606]/40 px-4 py-2 text-xs font-extrabold text-[#EF0606] transition hover:bg-[#EF0606]/10 cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span dir={lang === 'ar' ? 'rtl' : 'ltr'}>{t.addSingleTask}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenTaskModal({ task_type: 'extra', is_additional: true })
+                }
+                className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 px-4 py-2 text-xs font-extrabold text-amber-600 transition hover:bg-amber-500/10 cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span dir={lang === 'ar' ? 'rtl' : 'ltr'}>{t.addExtraTask}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -447,7 +518,7 @@ export default function TasksPage() {
                       ? 'border-[#F3A0A0] bg-[#FFF5F5] dark:border-[#EF0606]/35 dark:bg-[#EF0606]/[0.025]'
                       : 'border-[#CBD5E1] bg-[#F8FAFC] dark:border-[#D3CCC7]/20 dark:bg-white/[0.025]';
             return (
-              <div key={st} className={`bento-card flex h-[52vh] min-h-[18rem] max-h-[34rem] flex-col border p-3 sm:h-[70vh] sm:min-h-[24rem] sm:max-h-[42rem] sm:p-4 ${columnColor}`}>
+              <div key={st} className={`bento-card flex flex-col border p-3 sm:p-4 ${columnColor}`}>
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span
@@ -468,7 +539,7 @@ export default function TasksPage() {
                   </span>
                 </div>
 
-                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-auto pe-1 sm:space-y-3">
+                <div className="max-h-[50.25rem] space-y-3 overflow-y-auto overscroll-y-auto pe-1">
                   {colTasks.map((tk) => {
                     const isMonthlyTask = tk.taskType === 'monthly';
                     const monthlyCompleted = Number(tk.completed_count || 0);
@@ -496,7 +567,7 @@ export default function TasksPage() {
                               : onOpenTaskModal(tk);
                           }
                         }}
-                        className={`cursor-pointer rounded-2xl border p-3 transition hover:-translate-y-0.5 hover:shadow-md sm:p-3.5 ${
+                        className={`flex h-48 flex-col cursor-pointer overflow-hidden rounded-2xl border p-3 transition hover:-translate-y-0.5 hover:shadow-md ${
                           st === 'delivered'
                             ? 'border-[#86D3AD] bg-[#EAF8F1] dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]'
                             : st === 'review'
@@ -509,7 +580,7 @@ export default function TasksPage() {
                         <div className="flex items-start justify-between gap-2">
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#EF0606] px-2.5 py-0.5 text-[10px] font-bold text-white">
                             <Icon className="h-3 w-3" />
-                            {t[tk.category] || tk.category}
+                            <span className="truncate">{t[tk.category] || tk.category}</span>
                           </span>
                           {isMonthlyTask ? (
                             <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
@@ -530,7 +601,7 @@ export default function TasksPage() {
                           )}
                         </div>
 
-                        <h4 className={`mt-2.5 text-sm font-bold leading-snug ${st === 'in_progress' ? 'text-white' : ''}`}>
+                        <h4 className="mt-2 line-clamp-2 text-sm font-bold leading-snug">
                           {tk.title}
                         </h4>
                         {isMonthlyTask && (
@@ -539,27 +610,31 @@ export default function TasksPage() {
                           </p>
                         )}
                         {clientName && (
-                          <div className={`mt-1 text-xs ${st === 'in_progress' ? 'text-white opacity-100' : 'opacity-70'}`}>
+                          <div className="mt-1 truncate text-xs opacity-70">
                             {clientName}
                           </div>
                         )}
 
-                        <div className="mt-3 flex items-center justify-between gap-2 text-[11px]">
-                          <span className={`inline-flex items-center gap-1.5 font-semibold ${st === 'in_progress' ? 'text-white' : ''}`}>
+                        <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold">
                             <span
                               className="h-2.5 w-2.5 rounded-full"
                               style={{ backgroundColor: tk.employee_color || '#EF0606' }}
                             />
-                            {empName || '—'}
+                            <span className="truncate">{empName || '—'}</span>
                           </span>
-                          {(tk.due_date || (isMonthlyTask && tk.month)) && (
-                            <span className={`num-tabular ${st === 'in_progress' ? 'text-white opacity-100' : 'opacity-60'}`}>
-                              {isMonthlyTask ? tk.month : tk.due_date}
+                          {(tk.due_date || tk.start_date || (isMonthlyTask && tk.month)) && (
+                            <span className="num-tabular max-w-[45%] shrink-0 truncate opacity-60">
+                              {isMonthlyTask
+                                ? tk.month
+                                : tk.task_type === 'weekly' && tk.start_date && tk.end_date
+                                  ? `${tk.start_date} – ${tk.end_date}`
+                                  : tk.due_date}
                             </span>
                           )}
                         </div>
 
-                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#D3CCC7]/15 pt-2.5">
+                        <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#D3CCC7]/15 pt-2">
                           <div className="flex items-center gap-1.5">
                             {isAdmin && !isMonthlyTask ? <select
                               value={tk.status}
@@ -624,17 +699,26 @@ export default function TasksPage() {
           })}
         </div>
       ) : (
-        <div className="bento-card max-h-[70vh] overflow-auto p-4">
-          <table className="w-full text-sm">
+        <div className="bento-card overflow-x-auto p-3 sm:p-4">
+          <table className="w-full min-w-[52rem] table-fixed text-xs">
+            <colgroup>
+              <col className="w-40" />
+              <col className="w-36" />
+              <col className="w-32" />
+              <col className="w-24" />
+              <col className="w-32" />
+              <col className="w-28" />
+              <col className="w-16" />
+            </colgroup>
             <thead className="sticky top-0 z-10 bg-[#EF0606] text-white">
               <tr className="border-b border-white/20 text-xs font-bold">
-                <th className="p-3 text-start">{t.taskTitle}</th>
-                <th className="p-3 text-start">{t.client}</th>
-                <th className="p-3 text-start">{t.employee}</th>
-                <th className="p-3 text-start">{t.category}</th>
-                <th className="p-3 text-start">{t.dueDate}</th>
-                <th className="p-3 text-start">{t.status}</th>
-                <th className="p-3 text-end"></th>
+                <th className="p-2.5 text-start">{t.taskTitle}</th>
+                <th className="p-2.5 text-start">{t.client}</th>
+                <th className="p-2.5 text-start">{t.employee}</th>
+                <th className="p-2.5 text-start">{t.category}</th>
+                <th className="p-2.5 text-start">{t.dueDate}</th>
+                <th className="p-2.5 text-start">{t.status}</th>
+                <th className="p-2.5 text-end"></th>
               </tr>
             </thead>
             <tbody>
@@ -662,34 +746,38 @@ export default function TasksPage() {
                     }}
                     className="cursor-pointer border-b border-[#D3CCC7]/10 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
                   >
-                    <td className="p-3 font-bold">
-                      <span>{tk.title}</span>
+                    <td className="p-2.5 align-middle">
+                      <span className="block text-xs font-semibold leading-snug">{tk.title}</span>
                       {isMonthlyTask && (
-                        <span className="ms-2 inline-flex rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                        <span className="mt-1 inline-flex rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
                           {t.monthlyTaskLabel}
                         </span>
                       )}
                     </td>
-                    <td className="p-3 text-xs">
+                    <td className="break-words p-2.5 text-xs">
                       {lang === 'ar'
                         ? tk.client_name_ar || tk.client_name_en || '—'
                         : tk.client_name_en || '—'}
                     </td>
-                    <td className="p-3 text-xs">
+                    <td className="break-words p-2.5 text-xs">
                       {lang === 'ar'
                         ? tk.employee_name_ar || tk.employee_name_en || '—'
                         : tk.employee_name_en || '—'}
                     </td>
-                    <td className="p-3 text-xs font-semibold text-[#EF0606]">
+                    <td className="break-words p-2.5 text-xs font-semibold text-[#EF0606]">
                       {t[tk.category] || tk.category}
                     </td>
-                    <td className="p-3 num-tabular text-xs opacity-70">
-                      {isMonthlyTask ? tk.month : tk.due_date || '—'}
+                    <td className="p-2.5 num-tabular text-xs leading-snug opacity-70">
+                      {isMonthlyTask
+                        ? tk.month
+                        : tk.task_type === 'weekly' && tk.start_date && tk.end_date
+                          ? `${tk.start_date} – ${tk.end_date}`
+                          : tk.due_date || '—'}
                     </td>
-                    <td className="p-3">
+                    <td className="p-2.5">
                       <div className="flex items-center gap-1.5">
                         {isMonthlyTask
-                          ? <span className="text-xs font-bold">{t[tk.status]} · {completed}/{target}</span>
+                          ? <span className="whitespace-nowrap text-xs font-bold">{t[tk.status]} · {completed}/{target}</span>
                           : isAdmin ? <select
                               value={tk.status}
                               disabled={pendingKey !== null}
@@ -706,7 +794,7 @@ export default function TasksPage() {
                         {!isMonthlyTask && pendingKey === statusKey(tk.id) && <LoadingSpinner />}
                       </div>
                     </td>
-                    <td className="p-3 text-end">
+                    <td className="p-2.5 text-end">
                       {isAdmin && <div className="inline-flex gap-1">
                         <button
                           type="button"

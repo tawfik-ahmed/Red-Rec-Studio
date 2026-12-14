@@ -22,9 +22,11 @@ function getSessionCookie(cookieHeader?: string): string {
 
 export interface TaskAssignedPayload {
   taskId: number;
+  taskType: 'weekly' | 'single' | 'extra' | 'monthly' | 'redrec';
   title: string;
   month: string;
   assignedAt: string;
+  isDone?: boolean;
 }
 
 @WebSocketGateway({

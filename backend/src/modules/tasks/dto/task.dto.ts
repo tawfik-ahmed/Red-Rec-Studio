@@ -1,5 +1,11 @@
-import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsString } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class SaveTaskDto {
   @IsOptional()
@@ -38,5 +44,27 @@ export class SaveTaskDto {
 
   @IsOptional()
   @IsString()
+  start_date?: string;
+
+  @IsOptional()
+  @IsString()
+  end_date?: string;
+
+  @IsOptional()
+  @IsIn(['weekly', 'single', 'extra'])
+  task_type?: 'weekly' | 'single' | 'extra';
+
+  @IsOptional()
+  @IsString()
   notes?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 1 || value === '1') return true;
+    if (value === 0 || value === '0') return false;
+    return value;
+  })
+  @IsBoolean()
+  is_additional?: boolean;
+
 }

@@ -187,6 +187,7 @@ export class DashboardService {
       targetMonth,
       tasksDocs,
       longTasksDocs,
+      clients,
     );
 
     const trend = await this.getSixMonthTrend(targetMonth);

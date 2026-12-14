@@ -26,6 +26,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { TargetClientsModule } from './modules/target-clients/target-clients.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { HealthModule } from './modules/health/health.module';
 
 @Module({
   imports: [
@@ -84,6 +85,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     DashboardModule,
     UploadsModule,
     TargetClientsModule,
+    HealthModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

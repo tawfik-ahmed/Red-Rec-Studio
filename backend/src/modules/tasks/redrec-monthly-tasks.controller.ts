@@ -12,6 +12,7 @@ import {
 import { Roles } from '../auth/auth.decorators';
 import { UserRole } from '../auth/schemas/user.schema';
 import { getCurrentMonthKey } from '../common/date.utils';
+import { ClientsService } from '../clients/clients.service';
 import { SaveRedRecMonthlyTaskDto } from './dto/redrec-monthly-task.dto';
 import { LongTasksService } from './long-tasks.service';
 import { RedRecMonthlyTasksService } from './redrec-monthly-tasks.service';
@@ -23,20 +24,23 @@ export class RedRecMonthlyTasksController {
     private readonly redRecMonthlyTasksService: RedRecMonthlyTasksService,
     private readonly tasksService: TasksService,
     private readonly longTasksService: LongTasksService,
+    private readonly clientsService: ClientsService,
   ) {}
 
   @Get()
   @Roles(UserRole.ADMIN, UserRole.MEMBER)
   async findForMonth(@Query('month') month?: string) {
     const targetMonth = month || getCurrentMonthKey();
-    const [tasks, longTasks] = await Promise.all([
+    const [tasks, longTasks, clients] = await Promise.all([
       this.tasksService.findForMonth(targetMonth),
       this.longTasksService.findForMonth(targetMonth),
+      this.clientsService.findAll(),
     ]);
     return this.redRecMonthlyTasksService.findForMonth(
       targetMonth,
       tasks,
       longTasks,
+      clients,
     );
   }
 

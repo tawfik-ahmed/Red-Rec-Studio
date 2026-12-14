@@ -22,17 +22,17 @@ function TaskCard({ task, t, lang, onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      className={`my-task-card flex w-full items-center justify-between gap-3 rounded-2xl border p-4 text-start transition hover:-translate-y-0.5 hover:shadow-lg ${
+      className={`my-task-card flex h-24 w-full shrink-0 items-center justify-between gap-3 overflow-hidden rounded-2xl border p-3 text-start transition hover:-translate-y-0.5 hover:shadow-lg ${
         isCompleted
           ? 'my-task-card-completed border-[#86D3AD] bg-[#EAF8F1] dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]'
           : 'my-task-card-incomplete border-[#F5D07A] bg-[#FFF8E8] dark:border-amber-500/30 dark:bg-amber-500/[0.08]'
       }`}
     >
       <span className="min-w-0">
-        <span className={`my-task-title block truncate text-sm font-black ${isCompleted ? '' : 'text-white'}`}>
+        <span className="my-task-title block truncate text-sm font-black">
           {task.title}
         </span>
-        <span className={`my-task-description mt-1 block text-xs ${isCompleted ? 'opacity-65' : 'text-white opacity-100'}`}>
+        <span className="my-task-description mt-1 block truncate text-xs opacity-65">
           {clientName} · {t[task.category] || task.category}
         </span>
         {isMonthly && (
@@ -125,7 +125,7 @@ export default function MyTasksPage() {
             {t.completedTasks}
             <span className="opacity-70">({completedTasks.length})</span>
           </h2>
-          <div className="mt-4 max-h-[65vh] space-y-3 overflow-y-auto overscroll-y-auto pe-1">
+          <div className="mt-4 max-h-[27rem] space-y-3 overflow-y-auto overscroll-y-auto pe-1">
             {completedTasks.length === 0 ? (
               <p className="rounded-xl border border-dashed border-[#D3CCC7]/20 px-4 py-8 text-center text-sm opacity-60">
                 {t.noProfileTasks}
@@ -148,7 +148,7 @@ export default function MyTasksPage() {
             {t.incompleteTasks}
             <span className="opacity-70">({incompleteTasks.length})</span>
           </h2>
-          <div className="mt-4 max-h-[65vh] space-y-3 overflow-y-auto overscroll-y-auto pe-1">
+          <div className="mt-4 max-h-[27rem] space-y-3 overflow-y-auto overscroll-y-auto pe-1">
             {incompleteTasks.length === 0 ? (
               <p className="rounded-xl border border-dashed border-[#D3CCC7]/20 px-4 py-8 text-center text-sm opacity-60">
                 {t.noProfileTasks}

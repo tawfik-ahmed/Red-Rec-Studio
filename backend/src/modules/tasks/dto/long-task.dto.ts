@@ -44,6 +44,12 @@ export class SaveLongTaskDto {
   @Min(1)
   target_count: number;
 
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  extra_count?: number;
+
   @Type(() => Number)
   @IsInt()
   @Min(0)

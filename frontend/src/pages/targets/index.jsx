@@ -269,7 +269,7 @@ export default function TargetsPage() {
             </button>
           </div>
           {targetsListOpen && (
-            <div className="h-[32rem] max-h-[65vh] overflow-y-auto overscroll-contain pe-1">
+            <div className="pe-1">
         {loading ? (
           <div className="flex justify-center py-8"><LoadingSpinner className="text-[#EF0606]" /></div>
         ) : targets.length === 0 ? (

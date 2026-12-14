@@ -1,7 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, LoaderCircle, Power, Trash2, UserPlus } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  BriefcaseBusiness,
+  ChevronDown,
+  LoaderCircle,
+  Power,
+  Trash2,
+  UserPlus,
+  X
+} from 'lucide-react';
 import { Navigate, useOutletContext } from 'react-router-dom';
 import { ConfirmDialog } from '../../components/Modals';
+import { AccountPasswordModal } from '../../components/AccountPasswordModal';
 import { isInvalidEgyptianPhoneError } from '../../utils/phoneErrors';
 import { responsibilityFields } from '../../utils/workCategories';
 import { useAccountUsersQuery } from '../../hooks/useAppQueries';
@@ -33,6 +43,8 @@ function AccountsContent({
   const [savingAccountStatusId, setSavingAccountStatusId] = useState(null);
   const [deletingAccountId, setDeletingAccountId] = useState(null);
   const [accountToDelete, setAccountToDelete] = useState(null);
+  const [selectedAccount, setSelectedAccount] = useState(null);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [roleDrafts, setRoleDrafts] = useState({});
   const [accountsListOpen, setAccountsListOpen] = useState(true);
   const [photo, setPhoto] = useState(null);
@@ -443,7 +455,7 @@ function AccountsContent({
                 </button>
               </div>
               {accountsListOpen && (
-                <div className="max-h-[65vh] overflow-y-auto overscroll-contain rounded-2xl border border-[#D3CCC7]/20 px-4">
+                <div className="rounded-2xl border border-[#D3CCC7]/20 px-4">
               {loadingUsers ? (
                 <p className="py-3 text-sm opacity-60">{t.loading}</p>
               ) : visibleUsers.length === 0 ? (
@@ -469,14 +481,47 @@ function AccountsContent({
                     return (
                       <li key={account.id} className="flex items-center justify-between gap-3 py-3">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-bold">
-                            {lang === 'ar' ? linkedEmployee?.name_ar || account.displayName : linkedEmployee?.name_en || account.username}
-                          </p>
-                          <p className="text-xs opacity-60" dir="ltr">{account.username} · {roleLabel}</p>
-                          <p className="mt-1 text-xs opacity-60">
-                            {t.linkedEmployee}: {linkedEmployeeName}
-                            {linkedEmployeeRole && ` · ${linkedEmployeeRole}`}
-                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAccount(account);
+                              setPasswordModalOpen(false);
+                            }}
+                            className="block w-full text-start hover:text-[#EF0606]"
+                          >
+                            <p className="truncate text-sm font-bold">
+                              {lang === 'ar' ? linkedEmployee?.name_ar || account.displayName : linkedEmployee?.name_en || account.username}
+                            </p>
+                            <p className="text-xs opacity-60" dir="ltr">{account.username} · {roleLabel}</p>
+                            <div className="mt-2 flex items-center gap-2 text-xs opacity-70">
+                              <span
+                                className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-black text-white"
+                                style={{
+                                  backgroundColor:
+                                    linkedEmployee?.avatar_color || '#EF0606'
+                                }}
+                              >
+                                {linkedEmployee?.photo_url ? (
+                                  <img
+                                    src={linkedEmployee.photo_url}
+                                    alt=""
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  linkedEmployeeName.slice(0, 1)
+                                )}
+                              </span>
+                              <span className="min-w-0 truncate">
+                                {t.linkedEmployee}: {linkedEmployeeName}
+                                {linkedEmployeeRole && (
+                                  <span className="ms-2 inline-flex items-center gap-1">
+                                    <BriefcaseBusiness className="h-3 w-3" />
+                                    {linkedEmployeeRole}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          </button>
                           <p className={`mt-1 text-xs font-bold ${account.isActive ? 'text-emerald-500' : 'text-[#EF0606]'}`}>
                             {account.isActive ? t.accountActive : t.accountInactive}
                           </p>
@@ -592,7 +637,7 @@ function AccountsContent({
                 {savingWorkCategories ? <LoaderCircle className="mx-auto h-4 w-4 animate-spin" /> : t.newWorkCategory}
               </button>
             </form>
-            <div className="mt-4 max-h-[65vh] overflow-y-auto overscroll-contain pe-1">
+            <div className="mt-4 pe-1">
               <ul className="divide-y divide-[#D3CCC7]/15">
                 {workCategories.map((category) => (
                   <li key={category.name} className="flex items-start justify-between gap-3 py-3">
@@ -632,6 +677,151 @@ function AccountsContent({
             pending={deletingAccountId === accountToDelete.id}
             onCancel={() => setAccountToDelete(null)}
             onConfirm={() => deleteAccount(accountToDelete)}
+          />
+        )}
+        {selectedAccount && createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                setSelectedAccount(null);
+                setPasswordModalOpen(false);
+              }
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="account-details-title"
+              dir={lang === 'ar' ? 'rtl' : 'ltr'}
+              className="bento-card max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#D3CCC7]/20 p-6 shadow-2xl"
+            >
+              <header className="mb-5 flex items-center justify-between gap-3 border-b border-[#D3CCC7]/15 pb-3">
+                <h2 id="account-details-title" className="text-lg font-extrabold">
+                  {t.userDetails}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAccount(null)}
+                  aria-label={t.close}
+                  className="rounded-full border border-[#D3CCC7]/20 p-1.5 hover:bg-[#EF0606] hover:text-white disabled:opacity-50"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </header>
+              {(() => {
+                const employee = employees.find(
+                  (item) => String(item.id) === String(selectedAccount.employee?.id)
+                );
+                const canChangePassword =
+                  canManageAccount(selectedAccount) &&
+                  selectedAccount.role === 'member';
+                return (
+                  <>
+                    <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                      <div>
+                        <dt className="text-xs opacity-60">{t.displayName}</dt>
+                        <dd className="mt-1 font-bold">{selectedAccount.displayName}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs opacity-60">{t.username}</dt>
+                        <dd className="mt-1 font-bold" dir="ltr">{selectedAccount.username}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs opacity-60">{t.accountRole}</dt>
+                        <dd className="mt-1 font-bold">
+                          {selectedAccount.role === 'owner'
+                            ? t.ownerRole
+                            : selectedAccount.role === 'admin'
+                              ? t.adminRole
+                              : t.memberRole}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs opacity-60">{t.linkedEmployee}</dt>
+                        <dd className="mt-1 flex items-center gap-2 font-bold">
+                          {employee && (
+                            <span
+                              className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-black text-white"
+                              style={{
+                                backgroundColor: employee.avatar_color || '#EF0606'
+                              }}
+                            >
+                              {employee.photo_url ? (
+                                <img
+                                  src={employee.photo_url}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                (lang === 'ar'
+                                  ? employee.name_ar
+                                  : employee.name_en || employee.name_ar
+                                ).slice(0, 1)
+                              )}
+                            </span>
+                          )}
+                          <span>
+                            {employee
+                              ? lang === 'ar'
+                                ? employee.name_ar
+                                : employee.name_en || employee.name_ar
+                              : '—'}
+                            {employee?.role && (
+                              <span className="ms-2 inline-flex items-center gap-1 text-xs font-medium opacity-70">
+                                <BriefcaseBusiness className="h-3 w-3" />
+                                {employee.role}
+                              </span>
+                            )}
+                          </span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs opacity-60">{t.accountCreated}</dt>
+                        <dd className="mt-1 font-bold">
+                          {selectedAccount.createdAt
+                            ? new Date(selectedAccount.createdAt).toLocaleDateString(lang)
+                            : '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs opacity-60">{t.status}</dt>
+                        <dd className="mt-1 font-bold">
+                          {selectedAccount.isActive ? t.accountActive : t.accountInactive}
+                        </dd>
+                      </div>
+                    </dl>
+                    {canChangePassword ? (
+                      <div className="mt-5 border-t border-[#D3CCC7]/15 pt-4">
+                        <button
+                          type="button"
+                          onClick={() => setPasswordModalOpen(true)}
+                          className="rounded-xl bg-[#EF0606] px-3 py-2 text-xs font-extrabold text-white"
+                        >
+                          {t.setPassword}
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="mt-5 border-t border-[#D3CCC7]/15 pt-4 text-sm opacity-65">
+                        {t.accountPasswordUnavailable}
+                      </p>
+                    )}
+                  </>
+                );
+              }              )()}
+            </section>
+          </div>,
+          document.body
+        )}
+        {selectedAccount && passwordModalOpen && (
+          <AccountPasswordModal
+            account={selectedAccount}
+            t={t}
+            onClose={() => setPasswordModalOpen(false)}
+            onSaved={() => {
+              setPasswordModalOpen(false);
+              onNotify(t.accountPasswordUpdated);
+            }}
           />
         )}
     </section>

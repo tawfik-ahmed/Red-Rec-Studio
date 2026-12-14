@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Trash2 } from 'lucide-react';
 import { formatMoney, formatMonthLabel } from '../i18n';
 import { LoadingSpinner } from './LoadingSpinner';
@@ -7,19 +8,33 @@ import { splitLegacyField } from '../utils/localizedFields';
 import {
   responsibilityFields
 } from '../utils/workCategories';
+import {
+  formatPackageOverflowMessage,
+  getAssignedPackageUnits,
+  PACKAGE_FIELD_BY_CATEGORY
+} from '../utils/packageAllocation';
+
+const CLIENT_PLAN_CATEGORIES = Object.keys(PACKAGE_FIELD_BY_CATEGORY);
 
 function ActionError({ message }) {
   return message ? <p className="text-xs text-[#EF0606]">{message}</p> : null;
 }
 
-function ModalFrame({ title, onClose, children }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-      <div className="bento-card relative max-h-[90vh] w-full max-w-xl overflow-y-auto p-6 shadow-2xl">
+function ModalFrame({ title, onClose, closeLabel = 'Close', children }) {
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="bento-card relative max-h-[85vh] w-full max-w-xl overflow-y-auto p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between border-b border-[#D3CCC7]/15 pb-3">
           <h3 className="text-lg font-extrabold">{title}</h3>
           <button
+            type="button"
             onClick={onClose}
+            aria-label={closeLabel}
             className="rounded-full border border-[#D3CCC7]/20 p-1.5 hover:bg-[#EF0606] hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
@@ -27,7 +42,43 @@ function ModalFrame({ title, onClose, children }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
+  );
+}
+
+function PackageOverflowModal({
+  t,
+  message,
+  onClose,
+  onConfirm,
+  pending = false
+}) {
+  return (
+    <ModalFrame
+      title={t.packageOverflowTitle}
+      onClose={onClose}
+      closeLabel={t.close}
+    >
+      <p className="text-sm leading-relaxed">{message}</p>
+      <div className="mt-5 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold"
+        >
+          {t.cancel}
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={pending}
+          className="rounded-xl bg-[#EF0606] px-4 py-2 text-xs font-extrabold text-white disabled:opacity-60"
+        >
+          {t.addAsExtra}
+        </button>
+      </div>
+    </ModalFrame>
   );
 }
 
@@ -36,6 +87,7 @@ export function RedRecMonthlyTaskModal({
   month,
   t,
   lang,
+  readOnly = false,
   onClose,
   onSave
 }) {
@@ -49,9 +101,11 @@ export function RedRecMonthlyTaskModal({
     target_count: initial?.target_count || 1,
     description: initial?.description || ''
   });
+  const targetUsesClientPlan = CLIENT_PLAN_CATEGORIES.includes(form.category);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (readOnly) return;
     if (!form.title.trim()) return;
     await run('submit', () =>
       onSave({
@@ -65,14 +119,22 @@ export function RedRecMonthlyTaskModal({
 
   return (
     <ModalFrame
-      title={form.id ? t.editRedRecMonthlyTask : t.addRedRecMonthlyTask}
+      title={
+        readOnly
+          ? t.taskDetails
+          : form.id
+            ? t.editRedRecMonthlyTask
+            : t.addRedRecMonthlyTask
+      }
       onClose={onClose}
+      closeLabel={t.close}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className={labelCls}>{t.taskTitle}</label>
           <input
             required
+            readOnly={readOnly}
             maxLength={160}
             value={form.title}
             onChange={(event) => setForm({ ...form, title: event.target.value })}
@@ -84,6 +146,7 @@ export function RedRecMonthlyTaskModal({
           <div>
             <label className={labelCls}>{t.category}</label>
             <select
+              disabled={readOnly}
               value={form.category}
               onChange={(event) => {
                 const category = event.target.value;
@@ -115,6 +178,7 @@ export function RedRecMonthlyTaskModal({
           <div>
             <label className={labelCls}>{t.progressMode}</label>
             <select
+              disabled={readOnly}
               value={form.progress_mode}
               onChange={(event) => {
                 const progress_mode = event.target.value;
@@ -130,11 +194,16 @@ export function RedRecMonthlyTaskModal({
               <option value="percentage" className="bg-black text-white">{t.percentageProgress}</option>
             </select>
           </div>
-          {form.progress_mode === 'count' && (
+          {targetUsesClientPlan ? (
+            <p className="self-end rounded-xl bg-black/[0.03] p-3 text-xs leading-relaxed opacity-70 dark:bg-white/[0.03]">
+              {t.goalTargetCalculated}
+            </p>
+          ) : form.progress_mode === 'count' && (
             <div>
               <label className={labelCls}>{t.goalTarget}</label>
               <input
                 required
+                readOnly={readOnly}
                 type="number"
                 min="1"
                 step="1"
@@ -150,6 +219,7 @@ export function RedRecMonthlyTaskModal({
           <label className={labelCls}>{t.goalDescription}</label>
           <textarea
             rows={3}
+            readOnly={readOnly}
             maxLength={2000}
             value={form.description}
             onChange={(event) => setForm({ ...form, description: event.target.value })}
@@ -160,12 +230,14 @@ export function RedRecMonthlyTaskModal({
         <ActionError message={error} />
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="rounded-xl border border-[#D3CCC7]/25 px-4 py-2 text-xs font-bold cursor-pointer">
-            {t.cancel}
+            {readOnly ? t.close : t.cancel}
           </button>
-          <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
-            {pendingKey === 'submit' && <LoadingSpinner />}
-            {t.save}
-          </button>
+          {!readOnly && (
+            <button type="submit" disabled={pendingKey === 'submit'} className="inline-flex items-center gap-2 rounded-xl bg-[#EF0606] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer">
+              {pendingKey === 'submit' && <LoadingSpinner />}
+              {t.save}
+            </button>
+          )}
         </div>
       </form>
     </ModalFrame>
@@ -182,8 +254,13 @@ export function ConfirmDialog({
   onCancel,
   onConfirm
 }) {
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !pending) onCancel();
+      }}
+    >
       <section
         role="dialog"
         aria-modal="true"
@@ -191,13 +268,24 @@ export function ConfirmDialog({
         className="bento-card w-full max-w-md rounded-3xl border border-[#D3CCC7]/20 p-6 shadow-2xl"
         dir={lang === 'ar' ? 'rtl' : 'ltr'}
       >
-        <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#EF0606]/15 text-[#EF0606]">
-            <Trash2 className="h-5 w-5" />
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#EF0606]/15 text-[#EF0606]">
+              <Trash2 className="h-5 w-5" />
+            </div>
+            <h2 id="confirm-dialog-title" className="text-lg font-extrabold">
+              {title || t.confirmDeleteTitle}
+            </h2>
           </div>
-          <h2 id="confirm-dialog-title" className="text-lg font-extrabold">
-            {title || t.confirmDeleteTitle}
-          </h2>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onCancel}
+            aria-label={t.close}
+            className="shrink-0 rounded-full border border-[#D3CCC7]/20 p-1.5 hover:bg-[#EF0606] hover:text-white disabled:opacity-50"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
         <p className="text-sm leading-relaxed opacity-75">{message}</p>
         {error && <p role="alert" className="mt-3 text-xs text-[#EF0606]">{error}</p>}
@@ -221,7 +309,8 @@ export function ConfirmDialog({
           </button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -297,6 +386,7 @@ export function ClientModal({
         ? `${t.edit}: ${lang === 'ar' ? form.name_ar : form.name_en || '—'}`
         : t.addClient)}
       onClose={onClose}
+      closeLabel={t.close}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -456,7 +546,7 @@ export function PaymentModal({ clients, initialClient, month, t, lang, onClose, 
   };
 
   return (
-    <ModalFrame title={t.recordPayment} onClose={onClose}>
+    <ModalFrame title={t.recordPayment} onClose={onClose} closeLabel={t.close}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className={labelCls}>{t.client}</label>
@@ -536,7 +626,7 @@ export function PaymentHistoryModal({ client, t, lang, onClose, onDeletePayment 
     });
   };
   return (
-    <ModalFrame title={`${t.paymentHistory} — ${name}`} onClose={onClose}>
+    <ModalFrame title={`${t.paymentHistory} — ${name}`} onClose={onClose} closeLabel={t.close}>
       <div className="space-y-3">
         <ActionError message={error} />
         {(client.payments || []).length === 0 ? (
@@ -655,6 +745,7 @@ export function EmployeeModal({
         ? `${t.edit}: ${lang === 'ar' ? form.name_ar : form.name_en || '—'}`
         : t.addEmployee}
       onClose={onClose}
+      closeLabel={t.close}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -824,7 +915,7 @@ export function SalaryModal({ employee, month, t, lang, onClose, onSave }) {
   const name = lang === 'ar' ? employee.name_ar : employee.name_en || '—';
 
   return (
-    <ModalFrame title={`${t.editSalary} — ${name}`} onClose={onClose}>
+    <ModalFrame title={`${t.editSalary} — ${name}`} onClose={onClose} closeLabel={t.close}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
@@ -949,6 +1040,8 @@ export function TaskModal({
   initial,
   clients,
   employees,
+  tasks = [],
+  longTasks = [],
   month,
   t,
   lang,
@@ -957,6 +1050,7 @@ export function TaskModal({
   onSave
 }) {
   const { pendingKey, error, run } = useApiAction();
+  const [packageOverflow, setPackageOverflow] = useState(null);
   const [form, setForm] = useState({
     id: initial?.id || null,
     title: initial?.title || '',
@@ -966,20 +1060,107 @@ export function TaskModal({
     status: initial?.status || 'todo',
     priority: initial?.priority || 'medium',
     due_date: initial?.due_date || '',
+    start_date: initial?.start_date || '',
+    end_date: initial?.end_date || '',
     notes: initial?.notes || '',
-    month: initial?.month || month
+    month: initial?.month || month,
+    task_type:
+      initial?.task_type ||
+      (initial?.is_additional
+        ? 'extra'
+        : initial?.is_single
+          ? 'single'
+          : 'weekly'),
+    is_additional:
+      Boolean(Number(initial?.is_additional || 0)) ||
+      initial?.task_type === 'extra'
   });
+  const [taskYear, taskMonthNumber] = form.month.split('-').map(Number);
+  const dueDateMax = `${form.month}-${String(
+    new Date(taskYear, taskMonthNumber, 0).getDate()
+  ).padStart(2, '0')}`;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (readOnly) return;
     if (!form.title.trim()) return;
-    await run('submit', () => onSave(form));
+    const payload = {
+      ...form,
+      is_additional: form.task_type === 'extra'
+    };
+    const packageField = PACKAGE_FIELD_BY_CATEGORY[form.category];
+    const selectedClient = clients.find(
+      (client) => String(client.id) === String(form.client_id)
+    );
+    if (
+      form.task_type !== 'extra' &&
+      packageField &&
+      selectedClient
+    ) {
+      const packageCount = Number(selectedClient[packageField] || 0);
+      const assignedUnits = getAssignedPackageUnits({
+        clientId: selectedClient.id,
+        category: form.category,
+        tasks,
+        longTasks,
+        excludeTaskId: form.id
+      });
+      const extraCount = assignedUnits >= packageCount ? 1 : 0;
+      if (extraCount > 0) {
+        setPackageOverflow({
+          extraCount,
+          totalCount: 1,
+          packageCount,
+          category: form.category
+        });
+        return;
+      }
+    }
+    await run('submit', () => onSave(payload));
+  };
+
+  const confirmPackageOverflow = async () => {
+    setPackageOverflow(null);
+    await run('submit', () =>
+      onSave({
+        ...form,
+        task_type: 'extra',
+        due_date: form.task_type === 'weekly' ? form.end_date : form.due_date,
+        start_date: '',
+        end_date: '',
+        is_additional: true,
+        notes: form.notes.trim()
+      })
+    );
   };
 
   return (
-    <ModalFrame title={readOnly ? t.taskDetails : form.id ? t.edit : t.addTask} onClose={onClose}>
+    <>
+    <ModalFrame
+      title={
+        readOnly
+          ? t.taskDetails
+          : form.task_type === 'single'
+            ? form.id
+              ? t.editSingleTask
+              : t.addSingleTask
+            : form.task_type === 'extra'
+            ? form.id
+              ? t.editExtraTask
+              : t.addExtraTask
+            : form.id
+              ? t.edit
+              : t.addWeeklyTask
+      }
+      onClose={onClose}
+      closeLabel={t.close}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
+        {form.task_type === 'extra' && (
+          <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs font-semibold text-amber-600">
+            {t.extraTaskDescription}
+          </p>
+        )}
         <div>
           <label className={labelCls}>{t.taskTitle}</label>
           <input
@@ -995,7 +1176,13 @@ export function TaskModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className={labelCls}>{t.client}</label>
-            <select disabled={readOnly} value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} className={inputCls}>
+            <select
+              required={!readOnly && form.task_type !== 'weekly'}
+              disabled={readOnly || (form.is_additional && Boolean(form.id))}
+              value={form.client_id}
+              onChange={(e) => setForm({ ...form, client_id: e.target.value })}
+              className={inputCls}
+            >
               <option value="" className="bg-black text-white">—</option>
               {clients.map((c) => (
                 <option key={c.id} value={String(c.id)} className="bg-black text-white">
@@ -1006,7 +1193,7 @@ export function TaskModal({
           </div>
           <div>
             <label className={labelCls}>{t.employee}</label>
-            <select disabled={readOnly} value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} className={inputCls}>
+            <select required disabled={readOnly} value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} className={inputCls}>
               <option value="" className="bg-black text-white">—</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={String(emp.id)} className="bg-black text-white">
@@ -1018,7 +1205,12 @@ export function TaskModal({
 
           <div>
             <label className={labelCls}>{t.category}</label>
-            <select disabled={readOnly} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={inputCls}>
+            <select
+              disabled={readOnly || (form.task_type === 'extra' && Boolean(form.id))}
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className={inputCls}
+            >
               {['shooting', 'videos', 'content', 'designs', 'stories', 'posts', 'website', 'other'].map((cat) => (
                 <option key={cat} value={cat} className="bg-black text-white">{t[cat]}</option>
               ))}
@@ -1043,10 +1235,56 @@ export function TaskModal({
             </select>
           </div>
 
-          <div>
-            <label className={labelCls}>{t.dueDate}</label>
-            <input disabled={readOnly} type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} className={inputCls} />
-          </div>
+          {form.task_type === 'weekly' ? (
+            <>
+              <div>
+                <label className={labelCls}>{t.startDate}</label>
+                <input
+                  required
+                  disabled={readOnly}
+                  type="date"
+                  min={`${form.month}-01`}
+                  max={form.end_date || dueDateMax}
+                  value={form.start_date}
+                  onChange={(event) =>
+                    setForm({ ...form, start_date: event.target.value })
+                  }
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>{t.endDate}</label>
+                <input
+                  required
+                  disabled={readOnly}
+                  type="date"
+                  min={form.start_date || `${form.month}-01`}
+                  max={dueDateMax}
+                  value={form.end_date}
+                  onChange={(event) =>
+                    setForm({ ...form, end_date: event.target.value })
+                  }
+                  className={inputCls}
+                />
+              </div>
+            </>
+          ) : (
+            <div>
+              <label className={labelCls}>{t.dueDate}</label>
+              <input
+                required
+                disabled={readOnly}
+                type="date"
+                min={`${form.month}-01`}
+                max={dueDateMax}
+                value={form.due_date}
+                onChange={(event) =>
+                  setForm({ ...form, due_date: event.target.value })
+                }
+                className={inputCls}
+              />
+            </div>
+          )}
           <div>
             <label className={labelCls}>{t.monthLabel}</label>
             <input readOnly value={formatMonthLabel(form.month, lang)} className={`${inputCls} opacity-70`} />
@@ -1072,6 +1310,19 @@ export function TaskModal({
         </div>
       </form>
     </ModalFrame>
+    {packageOverflow && (
+      <PackageOverflowModal
+        t={t}
+        message={formatPackageOverflowMessage(t.packageOverflowWarning, {
+          ...packageOverflow,
+          categoryLabel: t[packageOverflow.category] || packageOverflow.category
+        })}
+        onClose={() => setPackageOverflow(null)}
+        onConfirm={confirmPackageOverflow}
+        pending={pendingKey === 'submit'}
+      />
+    )}
+    </>
   );
 }
 
@@ -1079,6 +1330,8 @@ export function LongTaskModal({
   initial,
   clients,
   employees,
+  tasks = [],
+  longTasks = [],
   month,
   t,
   lang,
@@ -1087,6 +1340,7 @@ export function LongTaskModal({
   onSave
 }) {
   const { pendingKey, error, run } = useApiAction();
+  const [packageOverflow, setPackageOverflow] = useState(null);
   const [form, setForm] = useState({
     id: initial?.id || null,
     title: initial?.title || '',
@@ -1095,6 +1349,7 @@ export function LongTaskModal({
     category: initial?.category || 'videos',
     month: initial?.month || month,
     target_count: initial?.target_count ?? 1,
+    extra_count: initial?.extra_count ?? 0,
     completed_count: initial?.completed_count ?? 0,
     notes: initial?.notes || ''
   });
@@ -1103,21 +1358,69 @@ export function LongTaskModal({
     event.preventDefault();
     if (readOnly) return;
     if (!form.title.trim() || !form.client_id || !form.employee_id) return;
+    const targetCount = form.category === 'website'
+      ? 100
+      : Number(form.target_count);
+    const payload = {
+      ...form,
+      title: form.title.trim(),
+      client_id: Number(form.client_id),
+      employee_id: Number(form.employee_id),
+      target_count: targetCount,
+      extra_count: 0,
+      completed_count: Number(form.completed_count),
+      notes: form.notes.trim()
+    };
+    const packageField = PACKAGE_FIELD_BY_CATEGORY[form.category];
+    const selectedClient = clients.find(
+      (client) => String(client.id) === String(form.client_id)
+    );
+    if (packageField && selectedClient) {
+      const packageCount = Number(selectedClient[packageField] || 0);
+      const assignedUnits = getAssignedPackageUnits({
+        clientId: selectedClient.id,
+        category: form.category,
+        tasks,
+        longTasks,
+        excludeLongTaskId: form.id
+      });
+      const extraCount = Math.min(
+        targetCount,
+        Math.max(0, assignedUnits + targetCount - packageCount)
+      );
+      if (extraCount > 0) {
+        setPackageOverflow({
+          extraCount,
+          totalCount: targetCount,
+          packageCount,
+          category: form.category,
+          payload
+        });
+        return;
+      }
+    }
+    await run('submit', () =>
+      onSave(payload)
+    );
+  };
+
+  const confirmPackageOverflow = async () => {
+    setPackageOverflow(null);
     await run('submit', () =>
       onSave({
-        ...form,
-        title: form.title.trim(),
-        client_id: Number(form.client_id),
-        employee_id: Number(form.employee_id),
-        target_count: form.category === 'website' ? 100 : Number(form.target_count),
-        completed_count: Number(form.completed_count),
-        notes: form.notes.trim()
+        ...packageOverflow.payload,
+        extra_count: packageOverflow.extraCount
       })
     );
   };
 
   return (
-    <ModalFrame title={readOnly ? t.taskDetails : form.id ? t.editLongTask : t.addLongTask} onClose={onClose}>
+    <>
+    <ModalFrame
+      title={readOnly ? t.taskDetails : form.id ? t.editLongTask : t.addLongTask}
+      onClose={onClose}
+      closeLabel={t.close}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className={labelCls}>{t.taskTitle}</label>
@@ -1233,6 +1536,12 @@ export function LongTaskModal({
           </div>
         </div>
 
+        {Number(form.extra_count || 0) > 0 && (
+          <p className="rounded-xl bg-amber-500/10 p-3 text-xs font-semibold text-amber-600">
+            {t.packageExtraUnits}: {form.extra_count}
+          </p>
+        )}
+
         <div>
           <label className={labelCls}>{t.notes}</label>
           <textarea
@@ -1259,5 +1568,18 @@ export function LongTaskModal({
         </div>
       </form>
     </ModalFrame>
+    {packageOverflow && (
+      <PackageOverflowModal
+        t={t}
+        message={formatPackageOverflowMessage(t.packageOverflowWarning, {
+          ...packageOverflow,
+          categoryLabel: t[packageOverflow.category] || packageOverflow.category
+        })}
+        onClose={() => setPackageOverflow(null)}
+        onConfirm={confirmPackageOverflow}
+        pending={pendingKey === 'submit'}
+      />
+    )}
+    </>
   );
 }

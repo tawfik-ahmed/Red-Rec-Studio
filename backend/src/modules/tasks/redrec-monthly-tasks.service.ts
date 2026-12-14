@@ -1,72 +1,97 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Client } from '../clients/schemas/client.schema';
 import { LongTask } from './schemas/long-task.schema';
 import { RedRecMonthlyTask } from './schemas/redrec-monthly-task.schema';
 import { Task } from './schemas/task.schema';
 import { SaveRedRecMonthlyTaskDto } from './dto/redrec-monthly-task.dto';
+import { NotificationsService } from '../notifications/notifications.service';
+import {
+  calculateRedRecMonthlyTaskProgress,
+  PACKAGE_FIELD_BY_CATEGORY,
+} from './redrec-monthly-task-progress';
+
+const CATEGORY_NAME_AR: Record<string, string> = {
+  shooting: 'التصوير',
+  videos: 'الفيديوهات',
+  content: 'المحتوى',
+  designs: 'التصميمات',
+  stories: 'القصص',
+  posts: 'المنشورات',
+};
 
 @Injectable()
 export class RedRecMonthlyTasksService {
   constructor(
     @InjectRepository(RedRecMonthlyTask)
     private readonly goalRepository: Repository<RedRecMonthlyTask>,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async findForMonth(
     month: string,
     tasks: Task[],
     longTasks: Array<Omit<LongTask, 'progress_synced_count'>>,
+    clients: Client[],
   ) {
-    const goals = await this.goalRepository.find({
+    const activeClients = clients.filter((client) => client.status === 'active');
+    const existingGoals = await this.goalRepository.find({
       where: { month },
       order: { id: 'ASC' },
     });
-    return goals.map((goal) => {
-      const linkedTasks = tasks.filter(
-        (task) =>
-          task.client_id &&
-          task.category === goal.category &&
-          task.month === month,
-      );
-      const linkedLongTasks = longTasks.filter(
-        (task) => task.category === goal.category && task.month === month,
-      );
-      const completedCount =
-        linkedTasks.filter((task) => task.status === 'delivered').length +
-        linkedLongTasks.reduce(
-          (total, task) => total + Number(task.completed_count || 0),
-          0,
-        );
-
-      if (goal.progress_mode === 'percentage') {
-        const targetCount =
-          linkedTasks.length +
-          linkedLongTasks.reduce(
-            (total, task) => total + Number(task.target_count || 0),
-            0,
-          );
-        const progressPercent = targetCount
-          ? Math.min(100, Math.round((completedCount / targetCount) * 100))
-          : 0;
-        return {
-          ...goal,
-          completed_count: progressPercent,
-          progress_percent: progressPercent,
-          linked_task_count: linkedTasks.length + linkedLongTasks.length,
-        };
+    const goalsByCategory = new Map<string, RedRecMonthlyTask>();
+    for (const goal of existingGoals) {
+      if (!goalsByCategory.has(goal.category)) {
+        goalsByCategory.set(goal.category, goal);
       }
+    }
 
-      const target = Number(goal.target_count || 0);
-      return {
-        ...goal,
-        completed_count: Math.min(target, completedCount),
-        progress_percent: target
-          ? Math.min(100, Math.round((completedCount / target) * 100))
-          : 0,
-        linked_task_count: linkedTasks.length + linkedLongTasks.length,
-      };
-    });
+    const goals: RedRecMonthlyTask[] = [];
+    for (const [category, packageField] of Object.entries(
+      PACKAGE_FIELD_BY_CATEGORY,
+    )) {
+      const targetCount = activeClients.reduce(
+        (total, client) => total + Number(client[packageField] || 0),
+        0,
+      );
+      if (!targetCount) continue;
+
+      let goal = goalsByCategory.get(category);
+      if (!goal) {
+        goal = await this.goalRepository.save(
+          this.goalRepository.create({
+            title: category,
+            category,
+            month,
+            progress_mode: 'count',
+            target_count: targetCount,
+            description: '',
+          }),
+        );
+        goalsByCategory.set(category, goal);
+        await this.notificationsService.sendRedRecGoalAssigned({
+          id: goal.id,
+          title: `هدف شهري: ${CATEGORY_NAME_AR[category] || category}`,
+          month,
+        });
+      }
+      goals.push(goal);
+    }
+
+    return goals.map((goal) =>
+      calculateRedRecMonthlyTaskProgress(
+        {
+          ...goal,
+          title: goal.category,
+          progress_mode: 'count',
+          description: '',
+        },
+        tasks,
+        longTasks,
+        activeClients,
+      ),
+    );
   }
 
   async save(payload: SaveRedRecMonthlyTaskDto) {
@@ -88,12 +113,22 @@ export class RedRecMonthlyTasksService {
       if (result.affected === 0) {
         throw new NotFoundException('Red-Rec monthly task not found.');
       }
+      await this.notificationsService.sendRedRecGoalAssigned({
+        id: payload.id,
+        title: data.title,
+        month: data.month,
+      });
       return { id: payload.id };
     }
 
     const goal = await this.goalRepository.save(
       this.goalRepository.create(data),
     );
+    await this.notificationsService.sendRedRecGoalAssigned({
+      id: goal.id,
+      title: goal.title,
+      month: goal.month,
+    });
     return { id: goal.id };
   }
 

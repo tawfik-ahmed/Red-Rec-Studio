@@ -60,3 +60,22 @@ export class UpdateUserActiveDto {
   @IsBoolean()
   isActive: boolean;
 }
+
+export class ChangeOwnPasswordDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  currentPassword: string;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  newPassword: string;
+}
+
+export class SetUserPasswordDto {
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  newPassword: string;
+}

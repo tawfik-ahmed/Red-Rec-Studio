@@ -53,6 +53,7 @@ export function LoginPage({ t, authUnavailable, onLogin, onToggleLanguage }) {
               autoComplete="username"
               autoFocus
               required
+              maxLength={32}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               className={fieldClass}

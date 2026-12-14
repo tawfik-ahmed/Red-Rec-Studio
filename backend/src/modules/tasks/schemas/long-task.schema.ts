@@ -42,6 +42,9 @@ export class LongTask {
   target_count: number;
 
   @Column({ type: 'int', unsigned: true, default: 0 })
+  extra_count: number;
+
+  @Column({ type: 'int', unsigned: true, default: 0 })
   completed_count: number;
 
   @Column({ type: 'int', unsigned: true, nullable: true, default: null })

@@ -40,6 +40,7 @@ export default function ClientsPage() {
     lang,
     searchQuery,
     onOpenClientModal,
+    onOpenTaskModal,
     onDeleteClient,
     onUploadLogo,
     onRemoveLogo,
@@ -61,7 +62,7 @@ export default function ClientsPage() {
     error: clientActionError,
     run: runClientAction
   } = useApiAction();
-  const { clients = [], month } = snapshot;
+  const { clients = [], tasks = [], longTasks = [], month } = snapshot;
   const confirmClientDelete = () => {
     if (!clientToDelete) return;
     const client = clientToDelete;
@@ -210,6 +211,11 @@ export default function ClientsPage() {
           const logoUploadKey = `logo-upload-${c.id}`;
           const logoRemoveKey = `logo-remove-${c.id}`;
           const deleteClientKey = `delete-client-${c.id}`;
+          const extraTasks = tasks.filter(
+            (task) =>
+              Number(task.client_id) === Number(c.id) &&
+              Number(task.is_additional) === 1
+          );
 
           const payBadge = isAdmin
             ? c.remaining_amount <= 0
@@ -336,6 +342,24 @@ export default function ClientsPage() {
                     target,
                     Math.max(0, progressValue(d.done))
                   );
+                  const assignedUnits =
+                    tasks.filter(
+                      (task) =>
+                        Number(task.client_id) === Number(c.id) &&
+                        Number(task.employee_id) > 0 &&
+                        task.category === d.key &&
+                        !Number(task.is_additional || 0)
+                    ).length +
+                    longTasks
+                      .filter(
+                        (task) =>
+                          Number(task.client_id) === Number(c.id) &&
+                          task.category === d.key
+                      )
+                      .reduce(
+                        (total, task) => total + Number(task.target_count || 0),
+                        0
+                      );
                   const pct = target > 0 ? Math.min(100, Math.round((done / target) * 100)) : done > 0 ? 100 : 0;
 
                   return (
@@ -364,6 +388,24 @@ export default function ClientsPage() {
                         />
                       </div>
 
+                      {isAdmin &&
+                        (target === 0 || done >= target || assignedUnits >= target) && (
+                        <button
+                          type="button"
+                          disabled={pendingClientAction !== null}
+                          onClick={() => onOpenTaskModal({
+                            client_id: c.id,
+                            category: d.key,
+                            month,
+                            is_additional: true
+                          })}
+                          aria-label={`${t.addExtraTask}: ${t[d.key]}`}
+                          className="mt-2 w-full rounded-lg border border-amber-500/30 px-2 py-1 text-[10px] font-bold text-amber-600 hover:bg-amber-500/10 disabled:opacity-50"
+                        >
+                          {t.addExtraTask}
+                        </button>
+                      )}
+
                       {isAdmin && <div className="mt-2 flex items-center justify-between gap-1">
                         <button
                           type="button"
@@ -387,6 +429,44 @@ export default function ClientsPage() {
                   );
                 })}
               </div>
+
+              <section className="mt-4 rounded-2xl border border-amber-500/20 bg-amber-500/[0.04] p-3.5">
+                <h4 className="text-xs font-extrabold">{t.extraTasks}</h4>
+                {extraTasks.length ? (
+                  <ul className="mt-2 max-h-[13rem] space-y-2 overflow-y-auto overscroll-y-auto">
+                    {extraTasks.map((task) => (
+                      <li
+                        key={task.id}
+                        className="flex h-24 flex-col overflow-hidden rounded-xl border border-[#D3CCC7]/15 bg-black/[0.02] p-3 dark:bg-white/[0.02]"
+                      >
+                        <div className="flex min-w-0 items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold">{task.title}</p>
+                            <p className="mt-1 truncate text-[11px] opacity-65">
+                              {t[task.category] || task.category}
+                              {task.employee_name_ar && ` · ${
+                                lang === 'ar'
+                                  ? task.employee_name_ar
+                                  : task.employee_name_en || task.employee_name_ar
+                              }`}
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-600">
+                            {t[task.status] || task.status}
+                          </span>
+                        </div>
+                        {task.notes && (
+                          <p className="mt-1 line-clamp-2 break-words text-xs leading-relaxed opacity-75">
+                            {task.notes}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs opacity-55">{t.noExtraTasks}</p>
+                )}
+              </section>
 
               {isAdmin && progressChanges.length > 0 && (
                 <div className="mt-2 flex justify-end">

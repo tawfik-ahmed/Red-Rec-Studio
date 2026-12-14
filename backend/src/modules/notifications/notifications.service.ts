@@ -7,9 +7,14 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as webpush from 'web-push';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { Client } from '../clients/schemas/client.schema';
 import { User } from '../auth/schemas/user.schema';
 import { Employee } from '../employees/schemas/employee.schema';
+import { LongTask } from '../tasks/schemas/long-task.schema';
+import { RedRecMonthlyTask } from '../tasks/schemas/redrec-monthly-task.schema';
+import { Task } from '../tasks/schemas/task.schema';
+import { calculateRedRecMonthlyTaskProgress } from '../tasks/redrec-monthly-task-progress';
 import { PushSubscription } from './schemas/push-subscription.schema';
 import { TaskNotificationHistory } from './schemas/task-notification-history.schema';
 import { RegisterPushSubscriptionDto } from './dto/push-subscription.dto';
@@ -24,6 +29,7 @@ interface NotificationPayload {
   tag?: string;
   data?: {
     taskId?: number;
+    taskType?: TaskAssignedPayload['taskType'];
     url?: string;
   };
 }
@@ -48,6 +54,14 @@ export class NotificationsService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Employee)
     private readonly employeeRepository: Repository<Employee>,
+    @InjectRepository(Client)
+    private readonly clientRepository: Repository<Client>,
+    @InjectRepository(Task)
+    private readonly taskRepository: Repository<Task>,
+    @InjectRepository(LongTask)
+    private readonly longTaskRepository: Repository<LongTask>,
+    @InjectRepository(RedRecMonthlyTask)
+    private readonly redRecMonthlyTaskRepository: Repository<RedRecMonthlyTask>,
     private readonly configService: ConfigService,
     private readonly taskNotificationsGateway: TaskNotificationsGateway,
   ) {
@@ -156,15 +170,99 @@ export class NotificationsService {
     const notifications = await this.taskNotificationHistoryRepository.find({
       where: { user_id: id },
       order: { assigned_at: 'DESC' },
+      take: 50,
     });
-    return notifications.map((notification) => ({
-      taskId: notification.task_id,
-      title: notification.task_title,
-      month: notification.task_month,
-      assignedAt: notification.assigned_at,
-      id: `${notification.task_id}-${notification.assigned_at}`,
-      read: true,
-    }));
+    if (!notifications.length) return [];
+
+    const months = [...new Set(notifications.map((item) => item.task_month))];
+    const redRecIds = notifications
+      .filter((item) => item.task_type === 'redrec')
+      .map((item) => item.task_id);
+    const [tasks, longTasks, goals, clients] = await Promise.all([
+      this.taskRepository.findBy({ month: In(months) }),
+      this.longTaskRepository.findBy({ month: In(months) }),
+      redRecIds.length
+        ? this.redRecMonthlyTaskRepository.findBy({ id: In(redRecIds) })
+        : Promise.resolve([]),
+      redRecIds.length
+        ? this.clientRepository.findBy({ status: 'active' })
+        : Promise.resolve([]),
+    ]);
+    const tasksById = new Map(tasks.map((task) => [task.id, task]));
+    const longTasksById = new Map(longTasks.map((task) => [task.id, task]));
+    const goalDoneById = new Map(
+      goals.map((goal) => {
+        const progress = calculateRedRecMonthlyTaskProgress(
+          goal,
+          tasks,
+          longTasks,
+          clients,
+        );
+        return [
+          goal.id,
+          progress.target_count > 0 &&
+            progress.completed_count >= progress.target_count,
+        ];
+      }),
+    );
+    return notifications.map((notification) => {
+      const weeklyTask = tasksById.get(notification.task_id);
+      const monthlyTask = longTasksById.get(notification.task_id);
+      const isDone =
+        notification.task_type === 'monthly'
+          ? Boolean(
+              monthlyTask &&
+                Number(monthlyTask.completed_count || 0) >=
+                  Number(monthlyTask.target_count || 0),
+            )
+          : notification.task_type === 'redrec'
+            ? Boolean(goalDoneById.get(notification.task_id))
+            : weeklyTask?.status === 'delivered';
+      return {
+        taskId: notification.task_id,
+        taskType: notification.task_type,
+        title: notification.task_title,
+        month: notification.task_month,
+        assignedAt: notification.assigned_at,
+        id: `${notification.task_id}-${notification.assigned_at}`,
+        read: Boolean(notification.is_read),
+        isDone,
+      };
+    });
+  }
+
+  async markTaskNotificationRead(
+      userId: string,
+      taskId: number,
+      taskType: TaskAssignedPayload['taskType'],
+  ): Promise<{ ok: true }> {
+      const user = parseUserId(userId);
+      if (!user) throw new NotFoundException('User not found.');
+      const notification = await this.taskNotificationHistoryRepository.findOneBy({
+        user_id: user,
+        task_id: taskId,
+        task_type: taskType,
+      });
+      if (!notification) {
+        throw new NotFoundException('Task notification not found.');
+      }
+      await this.taskNotificationHistoryRepository.update(
+        { id: notification.id },
+        { is_read: 1 },
+      );
+      return { ok: true };
+  }
+
+  async markAllTaskNotificationsRead(
+    userId: string,
+  ): Promise<{ ok: true }> {
+    const user = parseUserId(userId);
+    if (!user) throw new NotFoundException('User not found.');
+    await this.taskNotificationHistoryRepository.update(
+      { user_id: user, is_read: 0 },
+      { is_read: 1 },
+    );
+    return { ok: true };
   }
 
   async sendTestNotification(userId: string) {
@@ -174,15 +272,21 @@ export class NotificationsService {
       );
     }
     return this.sendToUser(userId, {
-      title: 'RedRec Notification Test',
-      body: 'Push notifications are working.',
+      title: 'ريد ريك ستوديوز',
+      body: 'الإشعارات تعمل بنجاح على هذا الجهاز.',
       tag: 'redrec-test',
     });
   }
 
   async sendTaskAssigned(
     employeeId: number,
-    task: { id: number; title: string; month: string },
+    task: {
+      id: number;
+      title: string;
+      month: string;
+      taskType?: TaskAssignedPayload['taskType'];
+      isDone?: boolean;
+    },
   ): Promise<void> {
     try {
       const employee = await this.employeeRepository.findOne({
@@ -194,36 +298,9 @@ export class NotificationsService {
       const user = await this.userRepository.findOneBy({
         employee_id: employee.id,
       });
-      if (!user) return;
+      if (!user?.isActive) return;
 
-      const payload: TaskAssignedPayload = {
-        taskId: task.id,
-        title: task.title,
-        month: task.month,
-        assignedAt: new Date().toISOString(),
-      };
-
-      await this.taskNotificationHistoryRepository.upsert(
-        {
-          user_id: user.id,
-          task_id: task.id,
-          task_title: task.title,
-          task_month: task.month,
-          assigned_at: payload.assignedAt,
-        },
-        ['user_id', 'task_id'],
-      );
-      this.taskNotificationsGateway.emitTaskAssigned(String(user.id), payload);
-
-      await this.sendToUser(String(user.id), {
-        title: 'RedRec — New Task Assigned',
-        body: `You have been assigned a new task: ${task.title}`,
-        tag: `task-assigned-${task.id}`,
-        data: {
-          taskId: task.id,
-          url: `/tasks?task=${task.id}`,
-        },
-      });
+      await this.publishTaskAssigned(user.id, task);
     } catch (error) {
       this.logger.warn(
         `Unable to send task assignment notification: ${
@@ -231,6 +308,115 @@ export class NotificationsService {
         }`,
       );
     }
+  }
+
+  async sendRedRecGoalAssigned(task: {
+    id: number;
+    title: string;
+    month: string;
+  }): Promise<void> {
+    try {
+      const users = await this.userRepository.find({
+        where: { isActive: true },
+        relations: { employee: true },
+      });
+      for (const user of users) {
+        if (user.employee?.status !== 'active') continue;
+        await this.publishTaskAssigned(user.id, {
+          ...task,
+          taskType: 'redrec',
+        });
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Unable to send Red-Rec goal notification: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    }
+  }
+
+  private async publishTaskAssigned(
+    userId: number,
+    task: {
+      id: number;
+      title: string;
+      month: string;
+      taskType?: TaskAssignedPayload['taskType'];
+      isDone?: boolean;
+    },
+  ): Promise<void> {
+    const taskType = task.taskType || 'weekly';
+    const payload: TaskAssignedPayload = {
+      taskId: task.id,
+      taskType,
+      title: task.title,
+      month: task.month,
+      assignedAt: new Date().toISOString(),
+      isDone: task.isDone || false,
+    };
+    const tab =
+      taskType === 'monthly'
+        ? 'monthly'
+        : taskType === 'redrec'
+          ? 'redrec'
+          : '';
+    const isDailyTask =
+      taskType === 'weekly' ||
+      taskType === 'single' ||
+      taskType === 'extra';
+    const notificationParams =
+      `notificationTaskId=${task.id}&notificationTaskType=${taskType}`;
+    const url =
+      isDailyTask
+        ? `/my-tasks?task=${task.id}&${notificationParams}`
+        : `/tasks?type=${tab}&task=${task.id}&month=${encodeURIComponent(
+            task.month,
+          )}&${notificationParams}`;
+    const notificationTitle =
+      taskType === 'redrec'
+        ? 'هدف شهري جديد من RedRec'
+        : taskType === 'monthly'
+          ? 'مهمة شهرية جديدة من RedRec'
+          : taskType === 'single'
+            ? 'مهمة لمرة واحدة جديدة من RedRec'
+            : taskType === 'extra'
+              ? 'مهمة إضافية جديدة من RedRec'
+              : 'مهمة أسبوعية جديدة من RedRec';
+    const notificationBody =
+      taskType === 'redrec'
+        ? `تمت إضافة هدف شهري جديد: ${task.title}`
+        : taskType === 'monthly'
+          ? `تم إسناد مهمة شهرية إليك: ${task.title}`
+          : taskType === 'single'
+            ? `تم إسناد مهمة لمرة واحدة إليك: ${task.title}`
+            : taskType === 'extra'
+              ? `تم إسناد مهمة إضافية إليك: ${task.title}`
+              : `تم إسناد مهمة أسبوعية إليك: ${task.title}`;
+
+    await this.taskNotificationHistoryRepository.upsert(
+      {
+        user_id: userId,
+        task_id: task.id,
+        task_type: taskType,
+        task_title: task.title,
+        task_month: task.month,
+        assigned_at: payload.assignedAt,
+        is_read: 0,
+      },
+      ['user_id', 'task_type', 'task_id'],
+    );
+    this.taskNotificationsGateway.emitTaskAssigned(String(userId), payload);
+    await this.sendToUser(String(userId), {
+      title: notificationTitle,
+      body: notificationBody,
+      tag: `task-assigned-${taskType}-${task.id}`,
+      data: {
+        taskId: task.id,
+        taskType,
+        url,
+      },
+    });
   }
 
   private async sendToUser(
