@@ -23,7 +23,7 @@ import {
   LoginDto,
 } from './dto/auth.dto';
 
-const TOKEN_LIFETIME_SECONDS = 60 * 60 * 8;
+const TOKEN_LIFETIME_SECONDS = 60 * 60 * 24 * 60;
 const PASSWORD_KEY_LENGTH = 64;
 
 export interface PublicUser {

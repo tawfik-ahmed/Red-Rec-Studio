@@ -136,7 +136,7 @@ export class AuthController {
       secure: this.configService.get<string>("NODE_ENV") === "production",
       sameSite: "lax" as const,
       path: "/",
-      maxAge: 8 * 60 * 60 * 1000,
+      maxAge: 60 * 24 * 60 * 60 * 1000,
     };
   }
 }
